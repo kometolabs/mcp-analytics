@@ -1,0 +1,26 @@
+{
+  "name": "@mcp-analytics/postgres",
+  "version": "0.1.0",
+  "description": "Application-owned PostgreSQL sink for metadata-only MCP analytics",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@mcp-analytics/sdk": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

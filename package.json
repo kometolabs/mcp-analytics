@@ -1,0 +1,25 @@
+{
+  "name": "mcp-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm build && node scripts/test.mjs",
+    "grafana:generate": "node grafana/build-dashboard.mjs",
+    "demo:migrate": "node --env-file-if-exists=.env examples/demo/dist/cli.js migrate",
+    "demo:seed": "node --env-file-if-exists=.env examples/demo/dist/cli.js seed",
+    "demo:serve": "node --env-file-if-exists=.env examples/demo/dist/cli.js serve",
+    "demo:exercise": "node --env-file-if-exists=.env examples/demo/dist/cli.js exercise",
+    "demo:verify": "node --env-file-if-exists=.env examples/demo/dist/cli.js verify",
+    "demo:retention": "node --env-file-if-exists=.env examples/demo/dist/cli.js retention"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.16",
+    "@types/node": "25.8.0",
+    "typescript": "6.0.3"
+  }
+}

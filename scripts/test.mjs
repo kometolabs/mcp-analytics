@@ -1,0 +1,13 @@
+import { spawnSync } from 'node:child_process';
+
+// Direct execution preserves the individual node:test diagnostics on Node 26.
+for (const file of [
+  'packages/sdk/test/sdk.test.mjs',
+  'packages/postgres/test/postgres.test.mjs',
+  'packages/postgres/test/sql.test.mjs',
+  'test/grafana-viewer.test.mjs',
+  'test/standalone.test.mjs',
+]) {
+  const result = spawnSync(process.execPath, [file], { stdio: 'inherit' });
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}

@@ -1,0 +1,48 @@
+# PostgreSQL adapter
+
+`createPostgresSink` accepts an application-owned query function. The adapter does
+not open a connection, keep credentials, or require the `pg` package.
+
+```ts
+import { createPostgresSink } from '@mcp-analytics/postgres';
+
+const sink = createPostgresSink((text, values) => pool.query(text, values));
+// Pass sink to createAnalytics from @mcp-analytics/sdk.
+```
+
+Apply `sql/001-schema.sql` as the database owner. A batch uses one parameterized
+INSERT and resolves after its transaction commits when the supplied connection is
+in autocommit mode. If the application supplies a connection already inside a
+transaction, it owns that transaction's commit and must not treat the sink's
+resolution as a durable commit. Prefer a pool-level autocommit query callback.
+
+`(project_id, event_id)` uniqueness makes repeated delivery idempotent. Tool
+requests retried by an MCP client remain separate observations with separate IDs.
+All events are validated before the statement executes, so a malformed event
+rejects the entire batch without a partial insert. Driver errors are replaced
+with generic messages to avoid accidentally forwarding sensitive parameters.
+
+The cohort view freezes client/source at the first authorization event, or the
+first observed tool request when no authorization exists. It separates project,
+server, environment, identity key version, and subject type. Activation uses
+successful `create_report` calls by default; configure `project_settings` before
+ingestion. Application mode uses explicit `value_completed` events instead. Keep
+the definition immutable within a dataset; create a new server/environment key
+for a changed definition. Seven-day activation and week-two retention are
+half-open windows. Grafana must exclude incomplete observation windows and apply
+the selected historical range end to timestamps, including
+`returned_week_two_at`; the boolean alone is insufficient for historical cuts.
+
+`sql/002-demo-roles.sql` creates two NOLOGIN demo roles and grants only the needed
+permissions. The deployment supplies login credentials. The reader can query the
+two approved views, cannot query base tables, and cannot write. The writer can
+insert events and read only conflict-key columns. It cannot alter settings or
+delete events. Neither role should own the schema or be a superuser.
+
+Operators use `purgeEventsBefore(query, cutoff)` for retention and
+`deleteSubjectEvents(query, { projectId, subjectHash, identityKeyVersion? })` for
+deletion. Both need an owner/operator connection. Stop new collection and drain
+or discard outstanding SDK batches before deleting a subject, otherwise a late
+retry can reinsert an old event. Views contain no stored rollups and reflect
+deletion immediately. Backup expiry and restoring deletion records remain
+operator responsibilities.

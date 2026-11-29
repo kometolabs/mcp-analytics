@@ -1,0 +1,76 @@
+name: mcp-analytics-demo
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: mcp_analytics
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+      ANALYTICS_WRITER_PASSWORD: ${ANALYTICS_WRITER_PASSWORD:?Set the demo writer password}
+      ANALYTICS_READER_PASSWORD: ${ANALYTICS_READER_PASSWORD:?Set the demo reader password}
+    ports:
+      - 127.0.0.1:${PGPORT:-5439}:5432
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./scripts/init-demo-db.sh:/docker-entrypoint-initdb.d/000-demo-roles.sh:ro
+      - ./sql/001-schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ./sql/002-demo-roles.sql:/docker-entrypoint-initdb.d/002-demo-roles.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 20s
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${GRAFANA_PORT:-3100}:3000
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set the demo Grafana password}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_USERS_DEFAULT_THEME: dark
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/overview.json
+      PG_HOST: postgres:5432
+      PG_DATABASE: mcp_analytics
+      PG_USER: mcp_reader
+      PG_PASSWORD: ${ANALYTICS_READER_PASSWORD:?Set the demo reader password}
+      PG_SSLMODE: disable
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  # Runs on a normal `docker compose up`; safe to rerun on an existing volume.
+  grafana-setup:
+    image: node:26.13.1-alpine3.24
+    depends_on:
+      grafana:
+        condition: service_started
+    user: node
+    read_only: true
+    command: [node, /setup/bootstrap-viewer.mjs]
+    environment:
+      GRAFANA_URL: http://grafana:3000
+      GRAFANA_ADMIN_USER: admin
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set the demo Grafana password}
+      GRAFANA_VIEWER_USER: ${GRAFANA_VIEWER_USER:-viewer}
+      GRAFANA_VIEWER_PASSWORD: ${GRAFANA_VIEWER_PASSWORD:-local-demo-viewer}
+      GRAFANA_PUBLIC_URL: http://localhost:${GRAFANA_PORT:-3100}
+    volumes:
+      - ./grafana/bootstrap-viewer.mjs:/setup/bootstrap-viewer.mjs:ro
+
+volumes:
+  postgres-data:
+  grafana-data:

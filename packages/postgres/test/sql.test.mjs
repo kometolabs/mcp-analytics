@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { after, before, beforeEach, test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { createPostgresSink, deleteSubjectEvents, purgeEventsBefore } from '../dist/index.js';
+
+let db;
+let nextId = 0;
+let sink;
+const schemaUrl = new URL('../../../sql/001-schema.sql', import.meta.url);
+const rolesUrl = new URL('../../../sql/002-demo-roles.sql', import.meta.url);
+
+before(async () => {
+  db = new PGlite();
+  await db.exec(await readFile(schemaUrl, 'utf8'));
+  await db.exec(await readFile(rolesUrl, 'utf8'));
+  sink = createPostgresSink((sql, values) => db.query(sql, values));
+});
+beforeEach(async () => {
+  await db.exec('RESET ROLE; TRUNCATE mcp_analytics.events, mcp_analytics.project_settings;');
+  nextId = 0;
+});
+after(async () => { await db?.close(); });
+
+function event(overrides = {}) {
+  const kind = overrides.kind ?? 'tool_call';
+  return {
+    schemaVersion: 1,
+    eventId: `00000000-0000-4000-8000-${String(++nextId).padStart(12, '0')}`,
+    projectId: 'demo', serverId: 'demo-server', environment: 'demo',
+    occurredAt: '2026-11-01T00:00:00.000Z', kind,
+    ...(kind === 'tool_call' ? { toolName: 'create_report', outcome: 'ok', durationMs: 20 } : {}),
+    subjectHash: 'a'.repeat(64), identityKeyVersion: 'v1', subjectType: 'user',
+    clientApplication: 'claude', sourceTag: 'directory', ...overrides,
+  };
+}
+
+async function rows(sql, params) { return (await db.query(sql, params)).rows; }
+
+test('schema can be applied again without losing data', async () => {
+  await sink([event()]);
+  await db.exec(await readFile(schemaUrl, 'utf8'));
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.events'))[0].n, 1);
+});
+
+test('committed batch retries do not inflate canonical counts', async () => {
+  const batch = [event(), event({ outcome: 'tool_error' })];
+  await sink(batch);
+  await sink(batch);
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.grafana_events'))[0].n, 2);
+});
+
+test('cohort entry freezes auth client/source and retention uses half-open windows', async () => {
+  await sink([
+    event({ kind: 'authorization' }),
+    event({ toolName: 'search_documents', occurredAt: '2026-11-01T01:00:00.000Z', clientApplication: 'chatgpt', sourceTag: 'other' }),
+    event({ occurredAt: '2026-11-03T00:00:00.000Z', clientApplication: 'chatgpt' }),
+    event({ occurredAt: '2026-11-09T23:59:59.999Z' }),
+    event({ occurredAt: '2026-11-10T00:00:00.000Z' }),
+    event({ occurredAt: '2026-11-17T00:00:00.000Z' }),
+  ]);
+  const [cohort] = await rows('SELECT * FROM mcp_analytics.subject_cohorts');
+  assert.equal(cohort.cohort_kind, 'authorization');
+  assert.equal(cohort.client_application, 'claude');
+  assert.equal(cohort.source_tag, 'directory');
+  assert.equal(new Date(cohort.first_tool_at).toISOString(), '2026-11-01T01:00:00.000Z');
+  assert.equal(new Date(cohort.activated_at).toISOString(), '2026-11-03T00:00:00.000Z');
+  assert.equal(new Date(cohort.returned_week_two_at).toISOString(), '2026-11-10T00:00:00.000Z');
+  assert.equal(cohort.returned_week_two, true);
+});
+
+test('value calls exactly seven days after entry do not activate', async () => {
+  await sink([
+    event({ kind: 'authorization' }),
+    event({ occurredAt: '2026-11-08T00:00:00.000Z' }),
+  ]);
+  assert.equal((await rows('SELECT activated_at FROM mcp_analytics.subject_cohorts'))[0].activated_at, null);
+});
+
+test('week-two returns exclude calls before day seven and exactly on day fourteen', async () => {
+  await sink([
+    event({ kind: 'authorization' }),
+    event({ occurredAt: '2026-11-03T00:00:00.000Z' }),
+    event({ occurredAt: '2026-11-09T23:59:59.999Z' }),
+    event({ occurredAt: '2026-11-17T00:00:00.000Z' }),
+  ]);
+  const [cohort] = await rows('SELECT * FROM mcp_analytics.subject_cohorts');
+  assert.equal(cohort.returned_week_two_at, null);
+  assert.equal(cohort.returned_week_two, false);
+});
+
+test('intermediate and failed tool results do not count as activation', async () => {
+  await sink([
+    event({ kind: 'authorization' }),
+    event({ outcome: 'input_required', occurredAt: '2026-11-02T00:00:00.000Z' }),
+    event({ outcome: 'exception', occurredAt: '2026-11-03T00:00:00.000Z' }),
+    event({ outcome: 'tool_error', occurredAt: '2026-11-04T00:00:00.000Z' }),
+  ]);
+  const [cohort] = await rows('SELECT * FROM mcp_analytics.subject_cohorts');
+  assert.equal(cohort.activated_at, null);
+  assert.equal(cohort.returned_week_two, false);
+});
+
+test('first observed cohorts preserve unknown client and isolate identity scopes', async () => {
+  await sink([
+    event({ toolName: 'search_documents', clientApplication: undefined }),
+    event({ environment: 'test', occurredAt: '2026-11-02T00:00:00.000Z' }),
+    event({ serverId: 'other-server', occurredAt: '2026-11-03T00:00:00.000Z' }),
+    event({ projectId: 'other-project', occurredAt: '2026-11-04T00:00:00.000Z' }),
+    event({ identityKeyVersion: 'v2', occurredAt: '2026-11-05T00:00:00.000Z' }),
+    event({ subjectType: 'account', occurredAt: '2026-11-06T00:00:00.000Z' }),
+  ]);
+  const cohorts = await rows('SELECT * FROM mcp_analytics.subject_cohorts');
+  assert.equal(cohorts.length, 6);
+  const original = cohorts.find((c) => c.project_id === 'demo' && c.server_id === 'demo-server' && c.environment === 'demo' && c.identity_key_version === 'v1' && c.subject_type === 'user');
+  assert.equal(original.cohort_kind, 'first_observed');
+  assert.equal(original.client_application, 'unknown');
+  assert.equal(original.activated_at, null);
+});
+
+test('unidentified calls stay out of subject funnels', async () => {
+  await sink([event({ subjectHash: undefined, identityKeyVersion: undefined, subjectType: undefined })]);
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.grafana_events'))[0].n, 1);
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.subject_cohorts'))[0].n, 0);
+});
+
+test('application mode requires an explicit value-completion milestone', async () => {
+  await db.query("INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment,value_mode) VALUES ('demo','demo-server','demo','application')");
+  await sink([
+    event({ kind: 'authorization' }),
+    event({ occurredAt: '2026-11-02T00:00:00.000Z' }),
+    event({ kind: 'value_completed', occurredAt: '2026-11-03T00:00:00.000Z' }),
+    event({ kind: 'value_completed', occurredAt: '2026-11-10T00:00:00.000Z' }),
+  ]);
+  const [cohort] = await rows('SELECT * FROM mcp_analytics.subject_cohorts');
+  assert.equal(new Date(cohort.activated_at).toISOString(), '2026-11-03T00:00:00.000Z');
+  assert.equal(new Date(cohort.returned_week_two_at).toISOString(), '2026-11-10T00:00:00.000Z');
+});
+
+test('reader can query only approved views and cannot write', async () => {
+  await sink([event()]);
+  await db.exec('SET ROLE mcp_reader');
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.grafana_events'))[0].n, 1);
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.subject_cohorts'))[0].n, 1);
+  for (const sql of [
+    'SELECT * FROM mcp_analytics.events',
+    'SELECT * FROM mcp_analytics.project_settings',
+    'DELETE FROM mcp_analytics.events',
+    'CREATE TABLE mcp_analytics.extra(id int)',
+  ]) await assert.rejects(db.exec(sql), (error) => error.code === '42501');
+});
+
+test('writer may insert and deduplicate but cannot read analytics rows or mutate settings', async () => {
+  const batch = [event()];
+  await db.exec('SET ROLE mcp_writer');
+  await sink(batch);
+  await sink(batch);
+  assert.equal((await rows('SELECT event_id FROM mcp_analytics.events')).length, 1);
+  await assert.rejects(db.exec('SELECT subject_hash FROM mcp_analytics.events'), (error) => error.code === '42501');
+  await assert.rejects(db.exec("UPDATE mcp_analytics.project_settings SET value_tool='other'"), (error) => error.code === '42501');
+});
+
+test('deletion and retention immediately update ordinary views', async () => {
+  await sink([
+    event(),
+    event({ subjectHash: 'b'.repeat(64), occurredAt: '2026-11-15T00:00:00.000Z' }),
+    event({ subjectHash: 'c'.repeat(64), occurredAt: '2026-11-16T00:00:00.000Z' }),
+  ]);
+  await purgeEventsBefore((sql, values) => db.query(sql, values), '2026-11-15T00:00:00.000Z');
+  assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.subject_cohorts'))[0].n, 2);
+  await deleteSubjectEvents((sql, values) => db.query(sql, values), { projectId: 'demo', subjectHash: 'b'.repeat(64) });
+  const cohorts = await rows('SELECT subject_hash FROM mcp_analytics.subject_cohorts');
+  assert.deepEqual(cohorts.map((c) => c.subject_hash), ['c'.repeat(64)]);
+});
