@@ -187,7 +187,7 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - Performance measurements cover SDK overhead and blocked-queue memory, committed OTLP throughput, dashboard query cost, and concurrent writes. The [baseline](docs/performance-baseline.md) records all seven budgets passing.
 - The standalone Grafana appearance was verified by the user before the review fixes; the updated page (header, coverage columns, `Cohort` filter, value-action label) was checked in a browser against the migrated demo. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
-The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. The [review-fix plan](plans/2026-11-30-review-fixes.md) records the completed review fixes. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.
+The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.
 
 ## License
 
