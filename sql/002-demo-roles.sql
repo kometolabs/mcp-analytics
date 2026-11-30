@@ -17,3 +17,5 @@ GRANT INSERT ON mcp_analytics.events TO mcp_writer;
 -- PostgreSQL checks the conflict-target columns for ON CONFLICT as well.
 GRANT SELECT (project_id, event_id) ON mcp_analytics.events TO mcp_writer;
 GRANT SELECT ON mcp_analytics.grafana_events, mcp_analytics.subject_cohorts TO mcp_reader;
+REVOKE ALL ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz) FROM mcp_writer, mcp_reader;
+GRANT EXECUTE ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz) TO mcp_reader;

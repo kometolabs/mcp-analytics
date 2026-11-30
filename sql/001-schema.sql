@@ -53,7 +53,23 @@ SELECT schema_version, event_id, project_id, server_id, environment, occurred_at
   identity_key_version, subject_type, client_application, source_tag, operation_hash
 FROM mcp_analytics.events;
 
-CREATE OR REPLACE VIEW mcp_analytics.subject_cohorts WITH (security_barrier = true) AS
+-- Define and restrict the function atomically, including when this file is run
+-- by psql without an outer transaction. Only the approved cohort columns leave
+-- this owner-executed function; callers retain no access to the base tables.
+DO $migration$
+BEGIN
+  EXECUTE $definition$
+CREATE OR REPLACE FUNCTION mcp_analytics.subject_cohorts_at(cutoff_at timestamptz)
+RETURNS TABLE (
+  project_id text, server_id text, environment text, subject_hash text,
+  identity_key_version text, subject_type text, cohort_started_at timestamptz,
+  cohort_kind text, client_application text, source_tag text,
+  first_tool_at timestamptz, activated_at timestamptz,
+  returned_week_two_at timestamptz, returned_week_two boolean
+)
+LANGUAGE sql STABLE STRICT SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
 WITH entry AS (
   SELECT DISTINCT ON (project_id, server_id, environment, subject_hash, identity_key_version, subject_type)
     project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
@@ -62,6 +78,7 @@ WITH entry AS (
     client_application, source_tag
   FROM mcp_analytics.events
   WHERE subject_hash IS NOT NULL AND kind IN ('authorization', 'tool_call')
+    AND occurred_at < cutoff_at
   ORDER BY project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
     CASE WHEN kind = 'authorization' THEN 0 ELSE 1 END, occurred_at, event_id
 ), cohort AS (
@@ -83,6 +100,7 @@ LEFT JOIN LATERAL (
     AND t.subject_hash = c.subject_hash AND t.identity_key_version = c.identity_key_version
     AND t.subject_type = c.subject_type AND t.kind = 'tool_call'
     AND t.occurred_at >= c.cohort_started_at
+    AND t.occurred_at < cutoff_at
 ) first_tool ON true
 LEFT JOIN LATERAL (
   SELECT MIN(v.occurred_at) AS activated_at
@@ -91,6 +109,7 @@ LEFT JOIN LATERAL (
     AND v.subject_hash = c.subject_hash AND v.identity_key_version = c.identity_key_version
     AND v.subject_type = c.subject_type
     AND v.occurred_at >= c.cohort_started_at AND v.occurred_at < c.cohort_started_at + INTERVAL '7 days'
+    AND v.occurred_at < cutoff_at
     AND ((c.value_mode = 'tool' AND v.kind = 'tool_call' AND v.tool_name = c.value_tool AND v.outcome = 'ok')
       OR (c.value_mode = 'application' AND v.kind = 'value_completed'))
 ) activation ON true
@@ -102,8 +121,19 @@ LEFT JOIN LATERAL (
     AND v.subject_type = c.subject_type
     AND v.occurred_at >= activation.activated_at + INTERVAL '7 days'
     AND v.occurred_at < activation.activated_at + INTERVAL '14 days'
+    AND v.occurred_at < cutoff_at
     AND ((c.value_mode = 'tool' AND v.kind = 'tool_call' AND v.tool_name = c.value_tool AND v.outcome = 'ok')
       OR (c.value_mode = 'application' AND v.kind = 'value_completed'))
 ) repeat_use ON true;
+$function$
+  $definition$;
+  REVOKE ALL ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz) FROM PUBLIC;
+END
+$migration$;
+
+-- Keep the existing current-state view/API. Historical reports call the same
+-- canonical logic with their selected exclusive end time.
+CREATE OR REPLACE VIEW mcp_analytics.subject_cohorts WITH (security_barrier = true) AS
+SELECT * FROM mcp_analytics.subject_cohorts_at(CURRENT_TIMESTAMP);
 
 REVOKE ALL ON ALL TABLES IN SCHEMA mcp_analytics FROM PUBLIC;

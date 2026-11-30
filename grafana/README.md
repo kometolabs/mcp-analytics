@@ -66,10 +66,30 @@ requires fourteen complete days after activation and an actual repeat action in
 days 7–14. Open windows are pending, not failed. Unknown identity/client data stays
 visible in coverage. Empty denominators display as unavailable rather than zero.
 
+Historical adoption queries call `mcp_analytics.subject_cohorts_at(range_end)`
+after capping the end at now. Entry evidence and milestones use only events
+strictly before that time. Reapply the schema and reader grants with
+`pnpm demo:migrate` before refreshing an upgraded demo dashboard; existing data
+is preserved.
+
 Success and duration calculations include known terminal tool results. An
 `input_required` result remains an attempt but is not a terminal success/failure.
 Duration is server execution time. No chart claims client-perceived latency or
 human-level identity from a transport session.
+
+## Dashboard reconciliation
+
+The [fixture ledger](../docs/dashboard-reconciliation.md) lists hand-calculated
+answers for all 11 data panels. `pnpm test:dashboard` runs 25 focused tests in
+PGlite, and `pnpm test:deployment` compares 297 panel results across 27 states
+in PostgreSQL 18.7 and through Grafana's own SQL macro expansion and datasource
+response frames. Cases include filters, late events/replays, historical cutoffs,
+identity gaps, and exact observation-window boundaries.
+
+`pnpm test:dashboard:browser` additionally uses `agent-browser` and Chrome to
+check displayed counts, percentages, duration units/rounding, and unavailable
+values in full, historical, and empty states. Screenshots are saved under ignored
+`artifacts/dashboard-reconciliation/`.
 
 ## Existing Grafana installations
 

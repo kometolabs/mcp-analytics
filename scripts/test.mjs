@@ -10,6 +10,7 @@ for (const file of [
   'packages/receiver/test/receiver.test.mjs',
   'test/grafana-viewer.test.mjs',
   'test/standalone.test.mjs',
+  'test/dashboard.test.mjs',
 ]) {
   const result = spawnSync(process.execPath, [file], { stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);

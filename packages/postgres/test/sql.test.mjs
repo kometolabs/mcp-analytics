@@ -160,6 +160,26 @@ test('writer may insert and deduplicate but cannot read analytics rows or mutate
   await assert.rejects(db.exec("UPDATE mcp_analytics.project_settings SET value_tool='other'"), (error) => error.code === '42501');
 });
 
+test('historical cohort function is restricted and cannot be redirected through the search path', async () => {
+  await sink([event({ toolName: 'search_documents', occurredAt: '2026-11-01T00:00:00.000Z' }),
+    event({ kind: 'authorization', clientApplication: 'chatgpt', occurredAt: '2026-11-20T00:00:00.000Z' })]);
+  const permissions = await rows(`SELECT
+    has_function_privilege('mcp_reader', 'mcp_analytics.subject_cohorts_at(timestamptz)', 'EXECUTE') AS reader,
+    has_function_privilege('mcp_writer', 'mcp_analytics.subject_cohorts_at(timestamptz)', 'EXECUTE') AS writer`);
+  assert.deepEqual(permissions, [{ reader: true, writer: false }]);
+  await db.exec('SET ROLE mcp_reader');
+  await db.exec('CREATE TEMP TABLE events(subject_hash text); SET search_path = pg_temp, public');
+  const [historical] = await rows("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-15T00:00:00Z')");
+  assert.equal(historical.cohort_kind, 'first_observed');
+  assert.equal(historical.client_application, 'claude');
+  const [current] = await rows("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z')");
+  assert.equal(current.cohort_kind, 'authorization');
+  assert.equal(current.client_application, 'chatgpt');
+  await assert.rejects(db.exec('SELECT * FROM mcp_analytics.events'), error => error.code === '42501');
+  await db.exec('RESET ROLE; SET search_path = public; DROP TABLE pg_temp.events; SET ROLE mcp_writer');
+  await assert.rejects(db.exec("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z')"), error => error.code === '42501');
+});
+
 test('deletion and retention immediately update ordinary views', async () => {
   await sink([
     event(),

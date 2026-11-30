@@ -10,18 +10,25 @@ import { createDemo, exerciseFetch } from './server.js';
 
 interface Dashboard { uid: string; panels: { title: string; targets?: { rawSql?: string }[] }[] }
 
-/** Expand the small set of Grafana PostgreSQL macros used by the shipped page. */
-export function expandDashboardQuery(sql: string, from: Date, to: Date, client?: string): string {
+/** Substitute dashboard variables while leaving Grafana's own macros intact. */
+export function interpolateDashboardVariables(sql: string, client?: string,
+  selection: Partial<Record<'project' | 'server' | 'environment' | 'client', readonly string[]>> = {}): string {
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const values: Record<string, readonly string[]> = {
     project: ['demo'], server: ['synthetic-mcp'], environment: ['demo'],
-    client: client ? [client] : ['claude', 'chatgpt', 'cursor', 'unknown'],
+    client: client ? [client] : ['claude', 'chatgpt', 'cursor', 'unknown'], ...selection,
   };
-  return sql
+  return sql.replace(/\$\{(project|server|environment|client):sqlstring\}/g, (_, name: string) => values[name]!.map(quote).join(','));
+}
+
+/** Expand the small set of Grafana PostgreSQL macros for direct SQL checks. */
+export function expandDashboardQuery(sql: string, from: Date, to: Date, client?: string,
+  selection: Partial<Record<'project' | 'server' | 'environment' | 'client', readonly string[]>> = {}): string {
+  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+  return interpolateDashboardVariables(sql, client, selection)
     .replaceAll('$__timeFrom()', quote(from.toISOString()))
     .replaceAll('$__timeTo()', quote(to.toISOString()))
-    .replace(/\$__timeGroupAlias\(e\.occurred_at, '1d'\)/g, "date_trunc('day', e.occurred_at) AS time")
-    .replace(/\$\{(project|server|environment|client):sqlstring\}/g, (_, name: string) => values[name]!.map(quote).join(','));
+    .replace(/\$__timeGroupAlias\(e\.occurred_at, '1d'\)/g, "date_trunc('day', e.occurred_at) AS time");
 }
 
 export async function verifyStandalone() {

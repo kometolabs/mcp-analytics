@@ -13,6 +13,7 @@ import { createFixtures, SETTINGS_SQL } from '../examples/demo/dist/fixtures.js'
 import { createDemo, exerciseFetch } from '../examples/demo/dist/server.js';
 import { expandDashboardQuery } from '../examples/demo/dist/verify.js';
 import { dashboard } from '../grafana/build-dashboard.mjs';
+import { reconcileDashboard, reconcileGrafana } from '../test/helpers/dashboard-reconciliation.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = await mkdtemp(path.join(tmpdir(), 'mcp-analytics-deployment-'));
@@ -120,6 +121,11 @@ try {
   await assert.rejects(reader.query('SELECT * FROM mcp_analytics.events'));
   await assert.rejects(reader.query('DELETE FROM mcp_analytics.events'));
   console.log('SDK → Collector 0.166.0 → Protobuf/gzip receiver → PostgreSQL 18.7: 44 dashboard-query scenarios passed');
+  const fixtureConnection = await db.connect();
+  try {
+    const reconciled = await reconcileDashboard((sql, values) => fixtureConnection.query(sql, values));
+    console.log(`PostgreSQL dashboard reconciliation: ${reconciled.queries} exact-result queries across ${reconciled.scenarios} scenarios passed`);
+  } finally { fixtureConnection.release(); }
 
   const beforeRestart = await count();
   await Promise.all([db.end(), reader.end()]); db = undefined; reader = undefined;
@@ -181,6 +187,19 @@ try {
   assert.equal(preferences.theme, 'dark');
   assert.equal(preferences.homeDashboardUID, dashboard.uid);
   assert.equal((await fetch(`${grafana}/api/dashboards/uid/${dashboard.uid}`, { headers })).status, 200);
+  const reconciled = await reconcileGrafana(query, async body => {
+    const response = await fetch(`${grafana}/api/ds/query`, {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
+    });
+    assert.equal(response.status, 200, 'Grafana datasource request must succeed as Viewer');
+    return response.json();
+  }, process.argv.includes('--browser') ? async () => {
+    const { verifyDashboardBrowser } = await import('../test/helpers/dashboard-browser.mjs');
+    await verifyDashboardBrowser({ url: grafana, session: project,
+      username: env.GRAFANA_VIEWER_USER, password: env.GRAFANA_VIEWER_PASSWORD });
+  } : undefined);
+  console.log(`Grafana PostgreSQL datasource reconciliation: ${reconciled.queries} exact-result queries across ${reconciled.scenarios} scenarios passed`);
   const logs = docker(['logs', '--no-color', 'receiver', 'collector']);
   for (const canary of ['SENSITIVE_CANARY_NOT_ANALYTICS', 'exercise-user', env.ANALYTICS_WRITE_KEY]) assert.ok(!logs.includes(canary));
   console.log('Provisioned Grafana dashboard, Viewer role, dark theme, and metadata-only service logs verified');

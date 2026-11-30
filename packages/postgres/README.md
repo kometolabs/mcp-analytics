@@ -46,15 +46,26 @@ successful `create_report` calls by default; configure `project_settings` before
 ingestion. Application mode uses explicit `value_completed` events instead. Keep
 the definition immutable within a dataset; create a new server/environment key
 for a changed definition. Seven-day activation and week-two retention are
-half-open windows. Grafana must exclude incomplete observation windows and apply
-the selected historical range end to timestamps, including
-`returned_week_two_at`; the boolean alone is insufficient for historical cuts.
+half-open windows. Historical reports query
+`mcp_analytics.subject_cohorts_at(cutoff)` with their exclusive range end, capped
+at now. Entry and milestones are computed from events before that cutoff, so
+later authorizations cannot rewrite an earlier report's first-observed cohort.
+The existing `subject_cohorts` view uses the current time. Grafana separately
+excludes incomplete activation and retention observation windows.
 
 `sql/002-demo-roles.sql` creates two NOLOGIN demo roles and grants only the needed
 permissions. The deployment supplies login credentials. The reader can query the
-two approved views, cannot query base tables, and cannot write. The writer can
+two approved views and execute the cutoff-aware cohort function, cannot query
+base tables, and cannot write. The function returns only the approved cohort
+columns, has a fixed search path, and revokes default PUBLIC execution. The writer can
 insert events and read only conflict-key columns. It cannot alter settings or
 delete events. Neither role should own the schema or be a superuser.
+
+Reapply both SQL files when upgrading an existing installation. This adds the
+cohort function and its reader grant without deleting events. The demo command
+`pnpm demo:migrate` does this. Independent dashboard-value checks and the
+hand-calculated fixture ledger are described in the repository's
+`docs/dashboard-reconciliation.md`.
 
 Operators use `purgeEventsBefore(query, cutoff)` for retention and
 `deleteSubjectEvents(query, { projectId, subjectHash, identityKeyVersion? })` for

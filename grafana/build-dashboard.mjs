@@ -15,11 +15,10 @@ const cohorts = `WITH cutoff AS (
   SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of
 ), selected AS (
   SELECT c.*, cutoff.as_of
-  FROM mcp_analytics.subject_cohorts c CROSS JOIN cutoff
+  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c
   WHERE c.cohort_started_at >= $__timeFrom()::timestamptz
     AND c.cohort_started_at < cutoff.as_of
     AND ${scope('c')}
-    AND c.cohort_started_at <= cutoff.as_of
 )`;
 const target = (rawSql, format = 'table') => ({
   refId: 'A', datasource, editorMode: 'code', format, rawQuery: true, rawSql,
@@ -89,9 +88,9 @@ SELECT
   COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days'
     AND first_tool_at >= cohort_started_at
     AND first_tool_at < cohort_started_at + INTERVAL '7 days'
-    AND first_tool_at <= as_of) AS "First tool attempt",
+    AND first_tool_at < as_of) AS "First tool attempt",
   COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days'
-    AND activated_at <= as_of) AS "Successful value action"
+    AND activated_at < as_of) AS "Successful value action"
 FROM selected`,
   { orientation: 'horizontal', displayMode: 'basic', showUnfilled: true,
     reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
@@ -102,7 +101,7 @@ FROM selected`,
 const retention = panel('stat', 'Week-two return', { x: 14, y: 21, w: 10, h: 3 },
   `${cohorts}
 SELECT 100.0 * COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of
-    AND returned_week_two_at <= as_of)
+    AND returned_week_two_at < as_of)
   / NULLIF(COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of), 0)
   AS "Week-two return"
 FROM selected`,
@@ -132,7 +131,7 @@ SELECT
   COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days') AS "Activation eligible",
   COUNT(*) FILTER (WHERE cohort_started_at > as_of - INTERVAL '7 days') AS "Activation pending",
   COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of) AS "Retention eligible",
-  COUNT(*) FILTER (WHERE activated_at <= as_of AND activated_at + INTERVAL '14 days' > as_of) AS "Retention pending"
+  COUNT(*) FILTER (WHERE activated_at < as_of AND activated_at + INTERVAL '14 days' > as_of) AS "Retention pending"
 FROM call_totals LEFT JOIN selected ON TRUE`,
   'Coverage describes observed tool attempts. Adoption denominators describe users first observed in the selected range. Missing identity/client evidence is never treated as a new person or silently discarded from usage totals.');
 coverage.fieldConfig.overrides = ['Identified calls', 'Known-client calls'].map(name => ({

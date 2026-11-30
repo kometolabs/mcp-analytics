@@ -24,6 +24,12 @@ pnpm test:packages
 
 The tests cover metadata validation, handler behavior, queue/retry limits, OTLP JSON/Protobuf/gzip, authentication and ingestion limits, SQL permissions, deletion, retention boundaries, Viewer account setup, and the synthetic end-to-end path. Package verification packs the SDK and adapter, installs the tarballs offline in clean temporary consumers outside the workspace, and checks runtime/TypeScript imports and shipped SQL assets.
 
+`pnpm test:dashboard` runs the focused dashboard reconciliation checks. The
+[fixture ledger](docs/dashboard-reconciliation.md) records independently
+calculated answers for all 11 data panels, including filtered and historical
+reports, incomplete windows, missing identities, duplicate delivery, and late
+events. These tests also run as part of `pnpm test`.
+
 ## Open the Grafana demo
 
 Requires Docker Engine with Compose and access to pull the pinned images. PostgreSQL and Grafana bind only to localhost. Run from this directory:
@@ -119,9 +125,15 @@ ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:serve
 
 The pinned Collector forwards Protobuf/gzip to the authenticated receiver. Its incoming HTTP port binds only to localhost and has no authentication; secure it separately before exposing it elsewhere. The pipeline preserves metadata and IDs and disables asynchronous exporter queues. See [Collector setup](otel/README.md) for adapting an existing installation and its acknowledgment boundary.
 
-`pnpm test:deployment` builds and starts a separate Compose project with fresh volumes and random localhost ports. It verifies actual Collector forwarding into PostgreSQL, all 44 query scenarios, process restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer provisioning. It removes only its own temporary containers and volumes, preserving the existing demo. Docker access and image downloads are required.
+`pnpm test:deployment` builds and starts a separate Compose project with fresh volumes and random localhost ports. It verifies actual Collector forwarding into PostgreSQL, all 44 smoke-query scenarios, 297 exact panel results across 27 reconciliation states in both PostgreSQL and Grafana's datasource, process restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Viewer provisioning. It removes only its own temporary containers and volumes, preserving the existing demo. Docker access and image downloads are required.
 
-Use a separate analytics schema and writer role. Grafana receives a read-only role limited to approved views. Apply the SQL as a database operator, not through the ordinary writer. Configure the value action in `mcp_analytics.project_settings`; the demo chooses successful `create_report` calls. An asynchronous product can choose application mode and explicitly emit `value_completed`. Definitions are immutable per dataset in this alpha: use a new project/server/environment identity for a changed definition.
+`pnpm test:dashboard:browser` adds Chrome checks for rendered fixture values,
+rounding, units, and empty states. It requires `agent-browser` with its Chrome
+runtime and writes screenshots under ignored `artifacts/`. On an existing demo,
+run `pnpm demo:migrate` before refreshing the updated dashboard to apply the
+historical-cohort function and reader grants; existing events are preserved.
+
+Use a separate analytics schema and writer role. Grafana receives a read-only role limited to approved views and the historical-cohort function. Apply the SQL as a database operator, not through the ordinary writer. Configure the value action in `mcp_analytics.project_settings`; the demo chooses successful `create_report` calls. An asynchronous product can choose application mode and explicitly emit `value_completed`. Definitions are immutable per dataset in this alpha: use a new project/server/environment identity for a changed definition.
 
 ## Collection and metric boundaries
 
@@ -146,6 +158,7 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - Compose configuration and one-page provisioning assets are structurally checked.
 - Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets included.
 - An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer/dark-theme provisioning.
-- The standalone Grafana appearance was verified by the user. Automated deployment verification checks APIs and provisioning; it does not visually inspect the page. The HTTP tests skip explicitly if their environment disallows localhost listeners.
+- Dashboard reconciliation checks all 11 data panels against hand-calculated answers in PGlite, PostgreSQL 18.7, and Grafana's datasource API. The optional browser verifier checks full, historical, and empty displays.
+- The standalone Grafana appearance was verified by the user. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
 The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. A public release, license choice, broader SDK/runtime support, and Marketplace packaging remain separate work.

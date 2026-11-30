@@ -13,6 +13,8 @@
     "receiver:serve": "node --env-file-if-exists=.env packages/receiver/dist/cli.js",
     "test:packages": "pnpm build && node scripts/verify-packages.mjs",
     "test:deployment": "pnpm build && node scripts/verify-deployment.mjs",
+    "test:dashboard": "pnpm build && node test/dashboard.test.mjs",
+    "test:dashboard:browser": "pnpm build && node scripts/verify-deployment.mjs --browser",
     "demo:migrate": "node --env-file-if-exists=.env examples/demo/dist/cli.js migrate",
     "demo:seed": "node --env-file-if-exists=.env examples/demo/dist/cli.js seed",
     "demo:serve": "node --env-file-if-exists=.env examples/demo/dist/cli.js serve",
