@@ -72,12 +72,18 @@ try {
 }
 `;
 
-const storageConsumer = `
+const receiverConsumer = `
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, stat } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { validateEvent } from '@kometolabs/mcp-analytics';
+import { createOtlpHandler } from '@kometolabs/mcp-analytics-receiver';
+import { ADMIN_USAGE, runAdmin } from '@kometolabs/mcp-analytics-receiver/admin';
+import { createPostgresSink } from '@kometolabs/mcp-analytics-receiver/postgres';
 
+// PostgreSQL storage ships in the receiver: the sink and both SQL files.
 let writes = 0;
 const sink = createPostgresSink(async (sql, values) => {
   assert.match(sql, /INSERT INTO mcp_analytics.events/);
@@ -92,17 +98,9 @@ await sink([validateEvent({
 })]);
 assert.equal(writes, 1);
 for (const name of ['schema.sql', 'roles.sql']) {
-  const content = await readFile(new URL(import.meta.resolve('@kometolabs/mcp-analytics-postgres/' + name)), 'utf8');
+  const content = await readFile(new URL(import.meta.resolve('@kometolabs/mcp-analytics-receiver/' + name)), 'utf8');
   assert.ok(content.includes('mcp_analytics'));
 }
-`;
-
-const receiverConsumer = `
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import path from 'node:path';
-import { createOtlpHandler } from '@kometolabs/mcp-analytics-receiver';
-import { ADMIN_USAGE, runAdmin } from '@kometolabs/mcp-analytics-receiver/admin';
 
 assert.equal(typeof createOtlpHandler({ projectId: 'consumer', writeKey: 'consumer-test-write-key', sink: async () => {} }), 'function');
 // migrate reads the SQL files shipped in the installed adapter.
@@ -122,10 +120,22 @@ const bin = (name: string, args: string[]) => spawnSync(path.join('node_modules'
   { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } });
 const receiver = bin('mcp-analytics-receiver', []);
 assert.equal(receiver.status, 1);
-assert.match(receiver.stderr, /ANALYTICS_PROJECT_ID is required/);
+assert.match(receiver.stderr, /MCP_ANALYTICS_PROJECT_ID is required/);
 const admin = bin('mcp-analytics-admin', ['--help']);
 assert.equal(admin.status, 0);
 assert.equal(admin.stdout.trim(), ADMIN_USAGE.trim());
+// init writes a complete deployment from the installed package's own templates.
+const target = path.join(await mkdtemp(path.join(os.tmpdir(), 'consumer-init-')), 'analytics');
+const init = bin('mcp-analytics-receiver', ['init', target]);
+assert.equal(init.status, 0, init.stderr);
+const printed = init.stdout.split('\\n').map(line => line.trim()).find(line => line.startsWith('MCP_ANALYTICS_URL='));
+const connection = new URL(printed!.slice('MCP_ANALYTICS_URL='.length));
+assert.deepEqual([connection.host, connection.pathname, connection.username.length], ['localhost:4319', '/analytics', 43]);
+for (const file of ['compose.yaml', '.env', 'grafana/bootstrap-viewer.mjs', 'grafana/dashboards/overview.json',
+  'grafana/provisioning/dashboards/overview.yaml', 'grafana/provisioning/datasources/postgres.yaml']) {
+  assert.ok((await stat(path.join(target, file))).size > 0, file);
+}
+assert.ok((await readFile(path.join(target, '.env'), 'utf8')).split('\\n').includes('MCP_ANALYTICS_IMAGE=ghcr.io/kometolabs/mcp-analytics-receiver:0.1.0'));
 `;
 
 // The receiver's third-party dependencies, packed from the local store so the
@@ -174,7 +184,7 @@ async function consumer(name, tarballs, source, expected, thirdParty = []) {
       assert.equal(Object.keys(manifest.dependencies ?? {}).length, 0);
       assert.match(await readFile(path.join(location, 'OTLP.md'), 'utf8'), /OTLP event profile v1/);
     }
-    if (packageName === '@kometolabs/mcp-analytics-postgres') {
+    if (packageName === '@kometolabs/mcp-analytics-receiver') {
       const sdkManifest = JSON.parse(await readFile(path.join(directory, 'node_modules/@kometolabs/mcp-analytics/package.json'), 'utf8'));
       assert.equal(manifest.dependencies['@kometolabs/mcp-analytics'], sdkManifest.version);
       for (const [entry, original] of [['schema.sql', '001-schema.sql'], ['roles.sql', '002-roles.sql']]) {
@@ -199,21 +209,18 @@ async function consumer(name, tarballs, source, expected, thirdParty = []) {
 try {
   const packed = path.join(temporary, 'packed');
   await mkdir(packed);
-  for (const name of ['sdk', 'postgres', 'receiver']) {
+  for (const name of ['sdk', 'receiver']) {
     run('pnpm', ['pack', '--pack-destination', packed], path.join(root, 'packages', name));
   }
   const files = await readdir(packed);
   const sdk = path.join(packed, files.find(name => /^kometolabs-mcp-analytics-\d.*\.tgz$/.test(name)) ?? 'missing-sdk');
-  const postgres = path.join(packed, files.find(name => /^kometolabs-mcp-analytics-postgres-.*\.tgz$/.test(name)) ?? 'missing-adapter');
   const receiver = path.join(packed, files.find(name => /^kometolabs-mcp-analytics-receiver-.*\.tgz$/.test(name)) ?? 'missing-receiver');
   await consumer('sdk-consumer', [sdk], sdkConsumer, ['@kometolabs/mcp-analytics']);
-  await consumer('storage-consumer', [sdk, postgres], storageConsumer,
-    ['@kometolabs/mcp-analytics', '@kometolabs/mcp-analytics-postgres']);
   const store = path.join(temporary, 'store');
   await mkdir(store);
   const pg = await packStoreClosure('pg', path.join(root, 'packages/receiver'), store);
-  await consumer('receiver-consumer', [sdk, postgres, receiver, ...pg.tarballs], receiverConsumer,
-    ['@kometolabs/mcp-analytics', '@kometolabs/mcp-analytics-postgres', '@kometolabs/mcp-analytics-receiver'], pg.names);
+  await consumer('receiver-consumer', [sdk, receiver, ...pg.tarballs], receiverConsumer,
+    ['@kometolabs/mcp-analytics', '@kometolabs/mcp-analytics-receiver'], pg.names);
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }

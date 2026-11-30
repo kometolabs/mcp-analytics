@@ -200,9 +200,6 @@ importers:
       '@kometolabs/mcp-analytics':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@kometolabs/mcp-analytics-postgres':
-        specifier: workspace:*
-        version: link:../../packages/postgres
       '@kometolabs/mcp-analytics-receiver':
         specifier: workspace:*
         version: link:../../packages/receiver
@@ -256,20 +253,11 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
 
-  packages/postgres:
-    dependencies:
-      '@kometolabs/mcp-analytics':
-        specifier: workspace:*
-        version: link:../sdk
-
   packages/receiver:
     dependencies:
       '@kometolabs/mcp-analytics':
         specifier: workspace:*
         version: link:../sdk
-      '@kometolabs/mcp-analytics-postgres':
-        specifier: workspace:*
-        version: link:../postgres
       pg:
         specifier: 8.21.0
         version: 8.21.0

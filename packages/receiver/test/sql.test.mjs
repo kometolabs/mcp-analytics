@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { createPostgresSink, deleteSubjectEvents, purgeEventsBefore } from '../dist/index.js';
+import { createPostgresSink, deleteSubjectEvents, purgeEventsBefore } from '../dist/postgres.js';
 
 let db;
 let nextId = 0;

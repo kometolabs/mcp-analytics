@@ -113,5 +113,5 @@ export async function purgeEventsBefore(query: Query, before: Date | string): Pr
   }
 }
 
-export { configureDataset, DefinitionChangeError, migrateSchema, readSchemaVersion, SCHEMA_VERSION } from "./admin.js";
-export type { DatasetDefinition, OwnerQuery } from "./admin.js";
+export { configureDataset, DefinitionChangeError, migrateSchema, readSchemaVersion, SCHEMA_VERSION } from "./schema.js";
+export type { DatasetDefinition, OwnerQuery, RolePasswords } from "./schema.js";

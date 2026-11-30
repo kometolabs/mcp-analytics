@@ -59,7 +59,12 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export async function serveDemo(delivery: DemoDelivery, port = 4318, secret = DEMO_SECRET) {
+/**
+ * Serves the synthetic MCP endpoint. `listenHost` is the listening interface; the
+ * Host header must still name localhost, so a container can listen on 0.0.0.0
+ * behind a port published only on the host's loopback interface.
+ */
+export async function serveDemo(delivery: DemoDelivery, port = 4318, secret = DEMO_SECRET, listenHost = '127.0.0.1') {
   const demo = createDemo(delivery, secret);
   const server = createServer(async (req, res) => {
     try {
@@ -87,7 +92,7 @@ export async function serveDemo(delivery: DemoDelivery, port = 4318, secret = DE
   });
   try {
     await new Promise<void>((resolve, reject) => {
-      server.once('error', reject); server.listen(port, '127.0.0.1', resolve);
+      server.once('error', reject); server.listen(port, listenHost, resolve);
     });
   } catch (error) { await demo.close(); throw error; }
   return { ...demo, server, async close() {

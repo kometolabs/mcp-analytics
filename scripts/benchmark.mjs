@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createOtlpSink } from '../packages/sdk/dist/index.js';
-import { createPostgresSink } from '../packages/postgres/dist/index.js';
+import { createPostgresSink } from '../packages/receiver/dist/postgres.js';
 import { expandDashboardQuery } from '../examples/demo/dist/verify.js';
 import { dashboard } from '../grafana/build-dashboard.mjs';
 import { percentile, summarize } from './performance/stats.mjs';
@@ -113,7 +113,7 @@ async function worker(mode, rate, kind, endpoint, seconds = 10) {
   const args = ['--expose-gc', path.join(root, 'scripts/performance/sdk.mjs'), mode];
   if (rate) args.push(String(rate), kind, String(seconds));
   const { stdout } = await execute(process.execPath, args, { cwd: root, timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
-    env: { ...env, PERFORMANCE_ENDPOINT: endpoint, PERFORMANCE_WRITE_KEY: env.ANALYTICS_WRITE_KEY } });
+    env: { ...env, PERFORMANCE_ENDPOINT: endpoint, PERFORMANCE_WRITE_KEY: env.MCP_ANALYTICS_WRITE_KEY } });
   return JSON.parse(stdout);
 }
 
@@ -151,8 +151,8 @@ try {
   const connection = { host: '127.0.0.1', port: Number(address('postgres', 5432).split(':')[1]), database: 'mcp_analytics',
     ssl: false, connectionTimeoutMillis: 5000, statement_timeout: 15_000, query_timeout: 20_000 };
   db = new Pool({ ...connection, user: 'postgres', password: env.POSTGRES_PASSWORD, max: 1 });
-  writer = new Pool({ ...connection, user: 'mcp_writer', password: env.ANALYTICS_WRITER_PASSWORD, max: 4 });
-  reader = new Pool({ ...connection, user: 'mcp_reader', password: env.ANALYTICS_READER_PASSWORD, max: 5 });
+  writer = new Pool({ ...connection, user: 'mcp_writer', password: env.MCP_ANALYTICS_WRITER_PASSWORD, max: 4 });
+  reader = new Pool({ ...connection, user: 'mcp_reader', password: env.MCP_ANALYTICS_READER_PASSWORD, max: 5 });
   for (const pool of [db, writer, reader]) pool.on('error', () => {});
   const query = (sql, values) => db.query(sql, values);
   await query("INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment,value_tool) VALUES ('demo','synthetic-mcp','demo','create_report')");
@@ -187,7 +187,7 @@ try {
     assert.equal(Number((await query('SELECT count(*) FROM mcp_analytics.events')).rows[0].count), 6000, 'paced SDK events must commit without loss');
   }
   const direct = createPostgresSink((sql, values) => writer.query(sql, values));
-  const otlp = createOtlpSink({ endpoint, writeKey: env.ANALYTICS_WRITE_KEY, timeoutMs: 10_000 });
+  const otlp = createOtlpSink({ endpoint, writeKey: env.MCP_ANALYTICS_WRITE_KEY, timeoutMs: 10_000 });
   const warm = batch(events(1000));
   const measured = batch(events(10_000, 1000));
   const methods = [{ name: 'direct-postgres', sink: direct, concurrency: 1 },

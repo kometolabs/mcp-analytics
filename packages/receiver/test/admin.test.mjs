@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
+import { createPostgresSink } from '../dist/postgres.js';
 import { hashSubject } from '@kometolabs/mcp-analytics';
 import { ADMIN_USAGE, runAdmin } from '../dist/admin.js';
 
@@ -64,6 +64,21 @@ test('migrate installs, records, and reapplies the schema and roles', async () =
   // An earlier alpha schema had no version table.
   await db.exec('DROP TABLE mcp_analytics.schema_info');
   assert.equal((await admin(['migrate'])).stdout, 'Analytics schema is at version 2 (was 1); roles and grants reapplied.');
+});
+
+test('migrate enables login for the roles whose password is set, quoting it on the server', async () => {
+  const canLogin = async () => Object.fromEntries((await db.query("SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname IN ('mcp_reader', 'mcp_writer')")).rows
+    .map(row => [row.rolname, row.rolcanlogin]));
+  assert.deepEqual(await canLogin(), { mcp_reader: false, mcp_writer: false });
+  const password = "PRIVATE_pass'word; DROP ROLE mcp_reader; --";
+  const result = await admin(['migrate'], { MCP_ANALYTICS_WRITER_PASSWORD: password });
+  assert.equal(result.stdout, 'Analytics schema is at version 2 (was 2); roles and grants reapplied. Login enabled for mcp_writer.');
+  assert.deepEqual(await canLogin(), { mcp_reader: false, mcp_writer: true });
+  const both = await admin(['migrate'], { MCP_ANALYTICS_WRITER_PASSWORD: password, MCP_ANALYTICS_READER_PASSWORD: 'reader-password' });
+  assert.match(both.stdout, /Login enabled for mcp_writer and mcp_reader\.$/);
+  assert.deepEqual(await canLogin(), { mcp_reader: true, mcp_writer: true });
+  assert.ok(!`${result.stdout}${result.stderr}${both.stdout}${both.stderr}`.includes('PRIVATE_'), 'passwords are never printed');
+  await db.exec('ALTER ROLE mcp_writer NOLOGIN; ALTER ROLE mcp_reader NOLOGIN');
 });
 
 test('migrate refuses a newer schema and leaves it untouched', async () => {
@@ -126,7 +141,7 @@ test('forget-subject deletes by hash or identity and prints a reapplicable recor
 
   const identity = ['--project', 'demo', '--issuer', 'PRIVATE_ISSUER', '--tenant', 'PRIVATE_TENANT', '--id', 'PRIVATE_USER_ID'];
   assert.equal((await admin(['forget-subject', ...identity])).code, 2, 'the identity form needs the secret');
-  const byIdentity = await admin(['forget-subject', ...identity, '--key-version', 'v1'], { ANALYTICS_IDENTITY_SECRET: SECRET });
+  const byIdentity = await admin(['forget-subject', ...identity, '--key-version', 'v1'], { MCP_ANALYTICS_IDENTITY_SECRET: SECRET });
   assert.equal(byIdentity.code, 0, byIdentity.stderr);
   const record = JSON.parse(byIdentity.stdout);
   assert.equal(record.subjectHash, tupleHash);

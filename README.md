@@ -65,7 +65,7 @@ pnpm demo:exercise
 
 The page refreshes every 30 seconds. The server supports Streamable HTTP on `http://127.0.0.1:4318/mcp`, including modern `2026-07-28` requests. Its fictional identity headers are a demo convenience, not authentication. It must remain localhost-only. Header and tool input contents are not exported into analytics.
 
-Seeding and live calls send OTLP/HTTP JSON to `ANALYTICS_OTLP_ENDPOINT` with `ANALYTICS_WRITE_KEY`. The receiver validates the project and writes using its internal database credentials. The demo's operator connection is used only by migration and retention, which run `mcp-analytics-admin` (see [Operations](#operations)).
+Seeding and live calls send OTLP/HTTP JSON to the receiver named by `MCP_ANALYTICS_URL`. The receiver validates the project and writes using its internal database credentials. The demo's operator connection is used only by migration and retention, which run `mcp-analytics-admin` (see [Operations](#operations)).
 
 Seeding twice on the same UTC day is idempotent. Seeding on another day adds another explicitly fictional cohort dataset; use a fresh demo volume for a fresh history if needed. Stop services without deleting their data with:
 
@@ -128,8 +128,8 @@ The direct SDK-to-receiver path needs no Collector. To test an existing-Collecto
 
 ```sh
 docker compose --profile collector up -d collector
-ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:seed
-ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:serve
+MCP_ANALYTICS_URL=http://local-demo-write-key-change-before-real-use@127.0.0.1:4320/demo pnpm demo:seed
+MCP_ANALYTICS_URL=http://local-demo-write-key-change-before-real-use@127.0.0.1:4320/demo pnpm demo:serve
 ```
 
 The pinned Collector forwards Protobuf/gzip to the authenticated receiver. Its incoming HTTP port binds only to localhost and has no authentication; secure it separately before exposing it elsewhere. The pipeline preserves metadata and IDs and disables asynchronous exporter queues. See [Collector setup](otel/README.md) for adapting an existing installation and its acknowledgment boundary.
@@ -165,7 +165,7 @@ writes). The benchmark exits nonzero if any budget is exceeded.
 
 ## Operations
 
-The receiver package ships `mcp-analytics-admin` for the database owner (`ADMIN_DATABASE_URL` or the standard `PG*` variables): `migrate` applies the schema and roles in one transaction and records the schema version; `configure` creates a dataset's value definition, which cannot change later; `retention --days 30` deletes older events; `forget-subject` deletes one user's events by subject hash or by identity (hashed with `ANALYTICS_IDENTITY_SECRET`) and prints a deletion record; `reapply-deletions` replays saved records after a restore. Run `mcp-analytics-admin --help` for the options. `pnpm demo:migrate` and `pnpm demo:retention` call it for the local demo. Retention is an explicit command, not an automatic background job; schedule it in your own environment. The normal writer cannot delete records. Stop collection and settle outstanding writes before deletion so a late delivery cannot reinsert a deleted event.
+The receiver package ships `mcp-analytics-admin` for the database owner (`MCP_ANALYTICS_ADMIN_DATABASE_URL` or the standard `PG*` variables): `migrate` applies the schema and roles in one transaction and records the schema version; `configure` creates a dataset's value definition, which cannot change later; `retention --days 30` deletes older events; `forget-subject` deletes one user's events by subject hash or by identity (hashed with `MCP_ANALYTICS_IDENTITY_SECRET`) and prints a deletion record; `reapply-deletions` replays saved records after a restore. Run `mcp-analytics-admin --help` for the options. `pnpm demo:migrate` and `pnpm demo:retention` call it for the local demo. Retention is an explicit command, not an automatic background job; schedule it in your own environment. The normal writer cannot delete records. Stop collection and settle outstanding writes before deletion so a late delivery cannot reinsert a deleted event.
 
 The operator owns backups, restore access, expiry, and deletion records. Deletion updates ordinary query views immediately. After restoring a backup, reapply deletions before serving analytics. Keep identity secrets and historical key versions available to resolve deletion requests, and never reuse secrets across projects.
 

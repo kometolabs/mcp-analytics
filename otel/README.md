@@ -9,12 +9,12 @@ After starting and migrating the normal demo:
 
 ```sh
 docker compose --profile collector up -d collector
-ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:seed
-ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:serve
+MCP_ANALYTICS_URL=http://local-demo-write-key-change-before-real-use@127.0.0.1:4320/demo pnpm demo:seed
+MCP_ANALYTICS_URL=http://local-demo-write-key-change-before-real-use@127.0.0.1:4320/demo pnpm demo:serve
 ```
 
 The Collector's incoming listener is localhost-only on port 4320
-(`ANALYTICS_COLLECTOR_PORT` overrides it). It has no inbound authentication.
+(`MCP_ANALYTICS_COLLECTOR_PORT` overrides it). It has no inbound authentication.
 The configured receiver write key is supplied on outbound requests. A shared or
 remote Collector needs its own authenticated input and network/TLS configuration;
 forwarding a header does not authenticate the upstream SDK.
@@ -24,9 +24,9 @@ pipeline into its configuration, and set these process environment variables:
 
 | Variable | Example / purpose |
 |---|---|
-| `ANALYTICS_COLLECTOR_HTTP_ENDPOINT` | `127.0.0.1:4320`, dedicated SDK input |
-| `ANALYTICS_OTLP_ENDPOINT` | `http://127.0.0.1:4319/v1/logs`, receiver logs URL |
-| `ANALYTICS_WRITE_KEY` | Receiver's configured project write key |
+| `MCP_ANALYTICS_COLLECTOR_HTTP_ENDPOINT` | `127.0.0.1:4320`, dedicated SDK input |
+| `MCP_ANALYTICS_COLLECTOR_EXPORT_ENDPOINT` | `http://127.0.0.1:4319/v1/logs`, receiver logs URL |
+| `MCP_ANALYTICS_WRITE_KEY` | Receiver's configured project write key |
 
 Validate the merged configuration using your pinned Collector's `validate`
 command before restarting it. This example uses `otlp_http`, the exporter name

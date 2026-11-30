@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
+import { createPostgresSink } from '@kometolabs/mcp-analytics-receiver/postgres';
 import { createOtlpSink } from '@kometolabs/mcp-analytics';
 import { encodeOtlpProtobuf } from '@kometolabs/mcp-analytics/otlp';
 import { createOtlpHandler } from '@kometolabs/mcp-analytics-receiver';

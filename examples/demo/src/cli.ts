@@ -4,28 +4,31 @@ import { createOtlpSink } from '@kometolabs/mcp-analytics';
 import { createFixtures, DEMO, DEMO_SECRET } from './fixtures.js';
 import { exerciseFetch, serveDemo } from './server.js';
 
-// The localhost guard belongs to the demo only; the admin CLI works anywhere.
+// The synthetic demo only talks to local services: localhost, or the Compose
+// service names of the repository's demo profile. The admin CLI works anywhere.
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+
 function operatorClient() {
-  const url = new URL(process.env.ADMIN_DATABASE_URL
+  const url = new URL(process.env.MCP_ANALYTICS_ADMIN_DATABASE_URL
     ?? 'postgresql://postgres:local-demo-postgres@127.0.0.1:5439/mcp_analytics');
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.pathname !== '/mcp_analytics') {
-    throw new Error('Demo commands require a localhost mcp_analytics database');
+  if (![...LOCAL_HOSTS, 'postgres'].includes(url.hostname) || url.pathname !== '/mcp_analytics') {
+    throw new Error('Demo commands require a local mcp_analytics database');
   }
   return new pg.Client({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 }
 
+/** The demo reads the same connection string as any application. */
 function delivery() {
-  const endpoint = new URL(process.env.ANALYTICS_OTLP_ENDPOINT ?? 'http://127.0.0.1:4319/v1/logs');
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname) || endpoint.pathname !== '/v1/logs') {
-    throw new Error('Synthetic demo collection requires a localhost OTLP logs receiver');
+  const url = new URL(process.env.MCP_ANALYTICS_URL ?? 'http://local-demo-write-key-change-before-real-use@127.0.0.1:4319/demo');
+  if (![...LOCAL_HOSTS, 'receiver'].includes(url.hostname) || url.pathname.replace(/\/+$/, '') !== `/${DEMO.projectId}` || !url.username) {
+    throw new Error('Synthetic demo collection requires a local receiver for the demo project');
   }
-  return { endpoint: endpoint.toString(),
-    writeKey: process.env.ANALYTICS_WRITE_KEY ?? 'local-demo-write-key-change-before-real-use' };
+  return { endpoint: `${url.origin}/v1/logs`, writeKey: decodeURIComponent(url.username) };
 }
 
 async function main() {
   const command = process.argv[2];
-  const secret = process.env.ANALYTICS_IDENTITY_SECRET ?? DEMO_SECRET;
+  const secret = process.env.MCP_ANALYTICS_IDENTITY_SECRET ?? DEMO_SECRET;
   if (command === 'verify') {
     const { verifyStandalone } = await import('./verify.js');
     console.log(JSON.stringify(await verifyStandalone(), null, 2)); return;
@@ -42,7 +45,7 @@ async function main() {
     return;
   }
   if (command === 'serve') {
-    const demo = await serveDemo(delivery(), Number(process.env.DEMO_PORT ?? 4318), secret);
+    const demo = await serveDemo(delivery(), Number(process.env.DEMO_PORT ?? 4318), secret, process.env.DEMO_HOST ?? '127.0.0.1');
     console.log(`Synthetic MCP endpoint: http://127.0.0.1:${process.env.DEMO_PORT ?? 4318}/mcp`);
     console.log('Analytics delivery: OTLP/HTTP. Demo identity headers are fictional, not production authentication.');
     let closing = false;

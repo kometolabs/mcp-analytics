@@ -17,11 +17,23 @@ export async function readSchemaVersion(query: OwnerQuery): Promise<number | nul
   return row ? Number(row.version) : 1;
 }
 
+/** Login passwords for the writer (receiver) and reader (Grafana) roles. */
+export interface RolePasswords {
+  writer?: string;
+  reader?: string;
+}
+
 /**
  * Applies the packaged schema and roles files in one transaction, so a failure
- * leaves the previous schema and grants in place. Safe to rerun.
+ * leaves the previous schema and grants in place. Safe to rerun. Given
+ * passwords enable LOGIN for those roles and set (or rotate) their passwords.
  */
-export async function migrateSchema(query: OwnerQuery): Promise<{ from: number | null; to: number }> {
+export async function migrateSchema(query: OwnerQuery, passwords: RolePasswords = {}): Promise<{ from: number | null; to: number }> {
+  for (const value of [passwords.writer, passwords.reader]) {
+    if (value !== undefined && (typeof value !== "string" || value.length === 0 || value.includes("\0"))) {
+      throw new TypeError("Invalid role password");
+    }
+  }
   const [schema, roles] = await Promise.all(["001-schema.sql", "002-roles.sql"]
     .map((file) => readFile(new URL(`./sql/${file}`, import.meta.url), "utf8")));
   const from = await readSchemaVersion(query);
@@ -29,6 +41,12 @@ export async function migrateSchema(query: OwnerQuery): Promise<{ from: number |
   try {
     await query(schema!);
     await query(roles!);
+    // ALTER ROLE takes no bind parameters, so the server quotes the password.
+    for (const [role, password] of [["mcp_writer", passwords.writer], ["mcp_reader", passwords.reader]] as const) {
+      if (password === undefined) continue;
+      const [statement] = (await query("SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', $1::text, $2::text) AS sql", [role, password])).rows;
+      await query(String(statement?.sql));
+    }
     await query("COMMIT");
   } catch (error) {
     await query("ROLLBACK").catch(() => undefined);

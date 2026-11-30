@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPostgresSink, deleteSubjectEvents, purgeEventsBefore } from '../dist/index.js';
+import { createPostgresSink, deleteSubjectEvents, purgeEventsBefore } from '../dist/postgres.js';
 
 const event = (overrides = {}) => ({
   schemaVersion: 1,

@@ -262,14 +262,14 @@ test('receiver CLI requires a project and names invalid variables without echoin
   const secret = 'PRIVATE value with spaces';
   await assert.rejects(startReceiverFromEnv({}), error => {
     assert.ok(error instanceof ReceiverConfigurationError);
-    assert.deepEqual(error.problems, ['ANALYTICS_PROJECT_ID is required', 'ANALYTICS_WRITE_KEY is required']);
+    assert.deepEqual(error.problems, ['MCP_ANALYTICS_PROJECT_ID is required', 'MCP_ANALYTICS_WRITE_KEY is required']);
     return true;
   });
-  await assert.rejects(startReceiverFromEnv({ ANALYTICS_PROJECT_ID: secret, ANALYTICS_WRITE_KEY: secret,
-    ANALYTICS_PORT: secret, ANALYTICS_DATABASE_URL: `mysql://${secret}`, PGPORT: secret }), error => {
+  await assert.rejects(startReceiverFromEnv({ MCP_ANALYTICS_PROJECT_ID: secret, MCP_ANALYTICS_WRITE_KEY: secret,
+    MCP_ANALYTICS_PORT: secret, MCP_ANALYTICS_DATABASE_URL: `mysql://${secret}`, PGPORT: secret }), error => {
     assert.ok(error instanceof ReceiverConfigurationError);
     assert.deepEqual(error.problems.map(problem => problem.split(' ')[0]),
-      ['ANALYTICS_PROJECT_ID', 'ANALYTICS_WRITE_KEY', 'ANALYTICS_PORT', 'ANALYTICS_DATABASE_URL', 'PGPORT']);
+      ['MCP_ANALYTICS_PROJECT_ID', 'MCP_ANALYTICS_WRITE_KEY', 'MCP_ANALYTICS_PORT', 'MCP_ANALYTICS_DATABASE_URL', 'PGPORT']);
     assert.ok(!error.message.includes('PRIVATE') && !error.message.includes('mysql'));
     return true;
   });
@@ -312,5 +312,5 @@ test('rejection log reports the first rejection per status, then periodic summar
   log.record({ status: 403, events: 1 });
   log.record({ status: 403, events: 2 });
   log.close();
-  assert.equal(messages.at(-1), 'Analytics receiver rejections since the last summary: HTTP 403 (check ANALYTICS_PROJECT_ID and the sender projectId): 1 request, 2 events.');
+  assert.equal(messages.at(-1), 'Analytics receiver rejections since the last summary: HTTP 403 (check MCP_ANALYTICS_PROJECT_ID and the sender projectId): 1 request, 2 events.');
 });

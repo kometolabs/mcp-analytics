@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { dashboard } from '../../grafana/build-dashboard.mjs';
 import { expandDashboardQuery, interpolateDashboardVariables } from '../../examples/demo/dist/verify.js';
-import { createPostgresSink } from '../../packages/postgres/dist/index.js';
+import { createPostgresSink } from '../../packages/receiver/dist/postgres.js';
 import { AFTER_PURGE, BEFORE_PURGE, CASES, DATASET, FROM, FULL, LATE_CLAUDE, LATE_VALUE, PURGE_CUTOFF,
   PURGE_SETTINGS, SELECTION, TO, fixture, purgeEvents, report, settingsSql } from '../fixtures/dashboard.mjs';
 

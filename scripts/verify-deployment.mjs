@@ -55,7 +55,7 @@ function admin(args, database = 'mcp_analytics', expectedStatus = 0) {
   const port = address('postgres', 5432).split(':')[1];
   const result = spawnSync(process.execPath, [path.join(root, 'packages/receiver/dist/admin.js'), ...args], {
     cwd: temporary, encoding: 'utf8', timeout: 60_000,
-    env: { PATH: process.env.PATH ?? '', ADMIN_DATABASE_URL: `postgresql://postgres:${env.POSTGRES_PASSWORD}@127.0.0.1:${port}/${database}` },
+    env: { PATH: process.env.PATH ?? '', MCP_ANALYTICS_ADMIN_DATABASE_URL: `postgresql://postgres:${env.POSTGRES_PASSWORD}@127.0.0.1:${port}/${database}` },
   });
   assert.equal(result.status, expectedStatus, `mcp-analytics-admin ${args[0]}: ${result.stderr}`);
   assert.ok(!`${result.stdout}${result.stderr}`.includes(env.POSTGRES_PASSWORD), 'admin output must not contain credentials');
@@ -91,12 +91,12 @@ try {
   const connection = { host: '127.0.0.1', port: databasePort, database: 'mcp_analytics',
     max: 2, connectionTimeoutMillis: 5000 };
   db = new Pool({ ...connection, user: 'postgres', password: env.POSTGRES_PASSWORD });
-  reader = new Pool({ ...connection, user: 'mcp_reader', password: env.ANALYTICS_READER_PASSWORD });
+  reader = new Pool({ ...connection, user: 'mcp_reader', password: env.MCP_ANALYTICS_READER_PASSWORD });
   // Restarting PostgreSQL can close an idle connection; pg will reconnect.
   db.on('error', () => {});
   reader.on('error', () => {});
   const query = (sql, values) => db.query(sql, values);
-  // The init scripts installed version 2; migrate reapplies it in place.
+  // The migrate service installed version 2; the host-side admin CLI reapplies it in place.
   assert.equal(admin(['migrate']).stdout.trim(), 'Analytics schema is at version 2 (was 2); roles and grants reapplied.');
   const demoDataset = ['--project', 'demo', '--server', 'synthetic-mcp', '--environment', 'demo'];
   assert.match(admin(['configure', ...demoDataset, '--value-tool', 'create_report']).stdout, /^Created the dataset definition/);
@@ -110,20 +110,20 @@ try {
   const listening = () => true;
   await ready(collector, 40, listening);
   const fixtures = createFixtures();
-  const direct = createOtlpSink({ endpoint: `${endpoint}/v1/logs`, writeKey: env.ANALYTICS_WRITE_KEY });
-  let forward = createOtlpSink({ endpoint: collector, writeKey: env.ANALYTICS_WRITE_KEY, timeoutMs: 15_000 });
+  const direct = createOtlpSink({ endpoint: `${endpoint}/v1/logs`, writeKey: env.MCP_ANALYTICS_WRITE_KEY });
+  let forward = createOtlpSink({ endpoint: collector, writeKey: env.MCP_ANALYTICS_WRITE_KEY, timeoutMs: 15_000 });
   for (let start = 0; start < fixtures.length; start += 100) await forward(fixtures.slice(start, start + 100));
   await direct(fixtures.slice(0, 100));
   const count = async () => Number((await query('SELECT count(*) FROM mcp_analytics.events')).rows[0].count);
   assert.equal(await count(), fixtures.length, 'Collector Protobuf/gzip forwarding and direct retries must deduplicate');
-  demo = createDemo({ endpoint: collector, writeKey: env.ANALYTICS_WRITE_KEY });
+  demo = createDemo({ endpoint: collector, writeKey: env.MCP_ANALYTICS_WRITE_KEY });
   assert.deepEqual(await exerciseFetch(request => demo.handler.fetch(request)), ['ok', 'tool_error', 'exception']);
   await demo.analytics.flush();
   assert.equal(demo.analytics.getStats().sent, 3);
   assert.equal(await count(), fixtures.length + 3);
   await demo.close(); demo = undefined;
   const dump = JSON.stringify((await query('SELECT * FROM mcp_analytics.events')).rows);
-  for (const canary of ['SENSITIVE_CANARY_NOT_ANALYTICS', 'exercise-user', env.ANALYTICS_WRITE_KEY]) {
+  for (const canary of ['SENSITIVE_CANARY_NOT_ANALYTICS', 'exercise-user', env.MCP_ANALYTICS_WRITE_KEY]) {
     assert.ok(!dump.includes(canary));
   }
   const now = new Date();
@@ -156,7 +156,7 @@ try {
   db.on('error', () => {});
   endpoint = `http://${address('receiver', 4318)}`;
   collector = `http://${address('collector', 4318)}/v1/logs`;
-  forward = createOtlpSink({ endpoint: collector, writeKey: env.ANALYTICS_WRITE_KEY, timeoutMs: 15_000 });
+  forward = createOtlpSink({ endpoint: collector, writeKey: env.MCP_ANALYTICS_WRITE_KEY, timeoutMs: 15_000 });
   await ready(`${endpoint}/health`);
   await ready(collector, 40, listening);
   await forward(fixtures.slice(0, 100));
@@ -167,7 +167,7 @@ try {
   const child = `import { createAnalytics } from ${JSON.stringify(sdkUrl)};
     const analytics = createAnalytics({ projectId: 'demo', serverId: 'synthetic-mcp', environment: 'demo',
       identitySecret: 'synthetic-process-test-secret-at-least32bytes', tools: ['search_documents'],
-      endpoint: process.env.VERIFY_ENDPOINT, writeKey: process.env.ANALYTICS_WRITE_KEY, flushIntervalMs: 0 });
+      endpoint: process.env.VERIFY_ENDPOINT, writeKey: process.env.MCP_ANALYTICS_WRITE_KEY, flushIntervalMs: 0 });
     await analytics.observeTool('search_documents', () => ({}));
     if (process.env.VERIFY_FLUSH === 'yes') { await analytics.close();
       if (analytics.getStats().sent !== 1) process.exit(1); }
@@ -229,7 +229,7 @@ try {
   } : undefined);
   console.log(`Grafana PostgreSQL datasource reconciliation: ${reconciled.queries} exact-result queries across ${reconciled.scenarios} scenarios passed`);
   const logs = docker(['logs', '--no-color', 'receiver', 'collector']);
-  for (const canary of ['SENSITIVE_CANARY_NOT_ANALYTICS', 'exercise-user', env.ANALYTICS_WRITE_KEY]) assert.ok(!logs.includes(canary));
+  for (const canary of ['SENSITIVE_CANARY_NOT_ANALYTICS', 'exercise-user', env.MCP_ANALYTICS_WRITE_KEY]) assert.ok(!logs.includes(canary));
   console.log('Provisioned Grafana dashboard, Viewer role, dark theme, and metadata-only service logs verified');
 } catch (error) {
   process.stderr.write(docker(['ps', '--all']));

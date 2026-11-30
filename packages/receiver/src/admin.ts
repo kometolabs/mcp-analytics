@@ -5,17 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { configureDataset, DefinitionChangeError, deleteSubjectEvents, migrateSchema, purgeEventsBefore,
-  SCHEMA_VERSION, type OwnerQuery } from '@kometolabs/mcp-analytics-postgres';
+  SCHEMA_VERSION, type OwnerQuery } from './postgres.js';
 import { hashSubject, type SubjectType } from '@kometolabs/mcp-analytics';
 
 export const ADMIN_USAGE = `Usage: mcp-analytics-admin <command> [options]
 
-Connects as the analytics database owner using ADMIN_DATABASE_URL or the
+Connects as the analytics database owner using MCP_ANALYTICS_ADMIN_DATABASE_URL or the
 standard PG* variables. Credentials and event data are never printed.
 
 Commands:
   migrate
-      Apply the schema and roles in one transaction (safe to rerun).
+      Apply the schema and roles in one transaction (safe to rerun). With
+      MCP_ANALYTICS_WRITER_PASSWORD or MCP_ANALYTICS_READER_PASSWORD set, also
+      enable login for mcp_writer (receiver) or mcp_reader (Grafana) with that
+      password; rerunning with a new value rotates it.
   configure --project P --server S --environment E (--value-tool T | --application)
             [--existing-user-days N] [--retention-days N]
       Create a dataset's value definition. A definition cannot change later;
@@ -25,7 +28,7 @@ Commands:
   forget-subject --project P (--subject-hash H | --issuer I [--tenant T] --id ID [--type T])
             [--key-version V]
       Delete one user's events. The --issuer form hashes the identity with
-      ANALYTICS_IDENTITY_SECRET. Prints a JSON deletion record on stdout: keep
+      MCP_ANALYTICS_IDENTITY_SECRET. Prints a JSON deletion record on stdout: keep
       it to reapply the deletion after restoring a backup.
   reapply-deletions FILE
       Reapply saved deletion records (one JSON object per line).
@@ -113,9 +116,17 @@ export async function runAdmin(argv: readonly string[], io: AdminIo): Promise<nu
     if (command !== 'reapply-deletions' && positionals.length > 0) throw new AdminUsageError(`Unexpected argument: ${positionals[0]}`);
 
     if (command === 'migrate') {
-      const { from, to } = await migrateSchema(query);
-      stdout(from === null ? `Installed the analytics schema (version ${to}) and roles.`
-        : `Analytics schema is at version ${to} (was ${from}); roles and grants reapplied.`);
+      const passwords: { writer?: string; reader?: string } = {};
+      if (env.MCP_ANALYTICS_WRITER_PASSWORD) passwords.writer = env.MCP_ANALYTICS_WRITER_PASSWORD;
+      if (env.MCP_ANALYTICS_READER_PASSWORD) passwords.reader = env.MCP_ANALYTICS_READER_PASSWORD;
+      if ([passwords.writer, passwords.reader].some(value => value?.includes('\0'))) {
+        throw new AdminUsageError('Role passwords must not contain NUL characters');
+      }
+      const { from, to } = await migrateSchema(query, passwords);
+      const logins = [passwords.writer && 'mcp_writer', passwords.reader && 'mcp_reader'].filter(Boolean);
+      stdout((from === null ? `Installed the analytics schema (version ${to}) and roles.`
+        : `Analytics schema is at version ${to} (was ${from}); roles and grants reapplied.`)
+        + (logins.length === 0 ? '' : ` Login enabled for ${logins.join(' and ')}.`));
       return 0;
     }
 
@@ -160,14 +171,14 @@ export async function runAdmin(argv: readonly string[], io: AdminIo): Promise<nu
       if (byTuple) {
         if (values.issuer === undefined || values.id === undefined) throw new AdminUsageError('--issuer and --id are required together');
         if (values.type !== undefined && !SUBJECT_TYPES.has(values.type)) throw new AdminUsageError('--type must be user, account, or service');
-        const secret = env.ANALYTICS_IDENTITY_SECRET;
-        if (!secret) throw new AdminUsageError('ANALYTICS_IDENTITY_SECRET is required to hash --issuer/--id');
+        const secret = env.MCP_ANALYTICS_IDENTITY_SECRET;
+        if (!secret) throw new AdminUsageError('MCP_ANALYTICS_IDENTITY_SECRET is required to hash --issuer/--id');
         try {
           subjectHash = hashSubject(secret, projectId, { issuer: values.issuer, id: values.id,
             ...(values.tenant === undefined ? {} : { tenant: values.tenant }),
             ...(values.type === undefined ? {} : { type: values.type as SubjectType }) });
         } catch {
-          throw new AdminUsageError('ANALYTICS_IDENTITY_SECRET or the identity values are invalid');
+          throw new AdminUsageError('MCP_ANALYTICS_IDENTITY_SECRET or the identity values are invalid');
         }
       } else {
         subjectHash = values['subject-hash']!;
@@ -209,13 +220,13 @@ export async function runAdmin(argv: readonly string[], io: AdminIo): Promise<nu
   }
 }
 
-/** One owner session from ADMIN_DATABASE_URL, or pg's standard PG* variables. */
+/** One owner session from MCP_ANALYTICS_ADMIN_DATABASE_URL, or pg's standard PG* variables. */
 function adminClient(env: NodeJS.ProcessEnv = process.env): pg.Client {
-  const url = env.ADMIN_DATABASE_URL;
+  const url = env.MCP_ANALYTICS_ADMIN_DATABASE_URL;
   if (url !== undefined) {
     let valid = false;
     try { valid = ['postgres:', 'postgresql:'].includes(new URL(url).protocol); } catch { /* reported without the value */ }
-    if (!valid) throw new AdminUsageError('ADMIN_DATABASE_URL must be a postgres:// or postgresql:// URL');
+    if (!valid) throw new AdminUsageError('MCP_ANALYTICS_ADMIN_DATABASE_URL must be a postgres:// or postgresql:// URL');
   }
   return new pg.Client({ ...(url === undefined ? {} : { connectionString: url }), connectionTimeoutMillis: 10_000 });
 }

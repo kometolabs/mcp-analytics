@@ -4,7 +4,7 @@ import type { ReceiverResult } from './index.js';
 const HINTS: Readonly<Record<number, string>> = {
   400: 'check that the sender uses the MCP analytics OTLP profile',
   401: 'check the write key',
-  403: 'check ANALYTICS_PROJECT_ID and the sender projectId',
+  403: 'check MCP_ANALYTICS_PROJECT_ID and the sender projectId',
   404: 'send OTLP logs to /v1/logs',
   405: 'send POST requests',
   408: 'the request body arrived too slowly',

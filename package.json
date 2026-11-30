@@ -14,6 +14,8 @@
     "receiver:serve": "node --env-file-if-exists=.env packages/receiver/dist/cli.js",
     "test:packages": "pnpm build && node scripts/verify-packages.mjs",
     "test:deployment": "pnpm build && node scripts/verify-deployment.mjs",
+    "test:init": "pnpm build && node scripts/verify-init.mjs",
+    "test:demo": "pnpm build && node scripts/verify-demo.mjs",
     "test:dashboard": "pnpm build && node test/dashboard.test.mjs",
     "test:dashboard:browser": "pnpm build && node scripts/verify-deployment.mjs --browser",
     "bench:performance": "pnpm build && node scripts/benchmark.mjs",

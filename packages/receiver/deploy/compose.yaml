@@ -1,0 +1,121 @@
+# MCP analytics: PostgreSQL, the schema migration, the OTLP receiver, and
+# Grafana with the provisioned analytics page. Written by
+# `mcp-analytics-receiver init`; settings and generated secrets live in .env.
+#   docker compose up -d      start or upgrade (safe to rerun)
+#   docker compose logs -f    follow the services
+# Put an HTTPS reverse proxy in front of the receiver and Grafana before
+# exposing them beyond this host (MCP_ANALYTICS_BIND / GRAFANA_BIND). The
+# Compose project name is the directory name, so each install keeps its own volumes.
+
+x-receiver-image: &receiver-image ${MCP_ANALYTICS_IMAGE:?Run mcp-analytics-receiver init to create .env}
+
+services:
+  postgres:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mcp_analytics
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 20s
+
+  # One-shot: applies the schema and roles and sets the writer and reader
+  # passwords, then exits. Idempotent; it reruns on every `up`.
+  migrate:
+    image: *receiver-image
+    command: [mcp-analytics-admin, migrate]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGDATABASE: mcp_analytics
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      MCP_ANALYTICS_WRITER_PASSWORD: ${MCP_ANALYTICS_WRITER_PASSWORD:?Set MCP_ANALYTICS_WRITER_PASSWORD in .env}
+      MCP_ANALYTICS_READER_PASSWORD: ${MCP_ANALYTICS_READER_PASSWORD:?Set MCP_ANALYTICS_READER_PASSWORD in .env}
+
+  receiver:
+    image: *receiver-image
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - ${MCP_ANALYTICS_BIND:-127.0.0.1}:${MCP_ANALYTICS_RECEIVER_PORT:-4319}:4318
+    environment:
+      MCP_ANALYTICS_PROJECT_ID: ${MCP_ANALYTICS_PROJECT_ID:?Set MCP_ANALYTICS_PROJECT_ID in .env}
+      MCP_ANALYTICS_WRITE_KEY: ${MCP_ANALYTICS_WRITE_KEY:?Set MCP_ANALYTICS_WRITE_KEY in .env}
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGDATABASE: mcp_analytics
+      PGUSER: mcp_writer
+      PGPASSWORD: ${MCP_ANALYTICS_WRITER_PASSWORD:?Set MCP_ANALYTICS_WRITER_PASSWORD in .env}
+    healthcheck:
+      test: [CMD, node, --input-type=module, -e, 'const r = await fetch("http://127.0.0.1:4318/health"); process.exit(r.ok ? 0 : 1)']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    stop_grace_period: 15s
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - ${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_USERS_DEFAULT_THEME: dark
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/overview.json
+      PG_HOST: postgres:5432
+      PG_DATABASE: mcp_analytics
+      PG_USER: mcp_reader
+      PG_PASSWORD: ${MCP_ANALYTICS_READER_PASSWORD:?Set MCP_ANALYTICS_READER_PASSWORD in .env}
+      PG_SSLMODE: disable
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  # One-shot: creates or updates the Viewer account and its dark-theme home
+  # page, then exits. Safe to rerun.
+  grafana-setup:
+    image: *receiver-image
+    command: [node, /setup/bootstrap-viewer.mjs]
+    depends_on:
+      grafana:
+        condition: service_started
+    read_only: true
+    environment:
+      GRAFANA_URL: http://grafana:3000
+      GRAFANA_ADMIN_USER: admin
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GRAFANA_VIEWER_USER: ${GRAFANA_VIEWER_USER:-viewer}
+      GRAFANA_VIEWER_PASSWORD: ${GRAFANA_VIEWER_PASSWORD:?Set GRAFANA_VIEWER_PASSWORD in .env}
+      GRAFANA_PUBLIC_URL: ${GRAFANA_PUBLIC_URL:-http://localhost:3000}
+    volumes:
+      - ./grafana/bootstrap-viewer.mjs:/setup/bootstrap-viewer.mjs:ro
+
+volumes:
+  postgres-data:
+  grafana-data:

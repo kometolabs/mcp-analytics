@@ -4,13 +4,13 @@ receivers:
   otlp/analytics:
     protocols:
       http:
-        endpoint: ${env:ANALYTICS_COLLECTOR_HTTP_ENDPOINT}
+        endpoint: ${env:MCP_ANALYTICS_COLLECTOR_HTTP_ENDPOINT}
 
 exporters:
   otlp_http/analytics:
-    logs_endpoint: ${env:ANALYTICS_OTLP_ENDPOINT}
+    logs_endpoint: ${env:MCP_ANALYTICS_COLLECTOR_EXPORT_ENDPOINT}
     headers:
-      Authorization: Bearer ${env:ANALYTICS_WRITE_KEY}
+      Authorization: Bearer ${env:MCP_ANALYTICS_WRITE_KEY}
     encoding: proto
     compression: gzip
     timeout: 5s

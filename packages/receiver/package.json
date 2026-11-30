@@ -1,7 +1,7 @@
 {
   "name": "@kometolabs/mcp-analytics-receiver",
   "version": "0.1.0",
-  "description": "Self-hosted OTLP HTTP analytics receiver with PostgreSQL persistence",
+  "description": "Self-hosted MCP analytics backend: OTLP HTTP receiver, PostgreSQL storage and schema, admin CLI, and deployment setup",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -12,18 +12,20 @@
   },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./admin": { "types": "./dist/admin.d.ts", "import": "./dist/admin.js" }
+    "./admin": { "types": "./dist/admin.d.ts", "import": "./dist/admin.js" },
+    "./postgres": { "types": "./dist/postgres.d.ts", "import": "./dist/postgres.js" },
+    "./schema.sql": "./dist/sql/001-schema.sql",
+    "./roles.sql": "./dist/sql/002-roles.sql"
   },
   "files": ["dist", "README.md", "Dockerfile", "LICENSE", "NOTICE"],
   "engines": { "node": ">=22.18" },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node test/receiver.test.mjs && node test/admin.test.mjs"
+    "test": "node test/receiver.test.mjs && node test/admin.test.mjs && node test/postgres.test.mjs && node test/sql.test.mjs && node test/init.test.mjs"
   },
   "dependencies": {
     "@kometolabs/mcp-analytics": "workspace:*",
-    "@kometolabs/mcp-analytics-postgres": "workspace:*",
     "pg": "8.21.0"
   },
   "devDependencies": { "@types/pg": "8.21.0" }
