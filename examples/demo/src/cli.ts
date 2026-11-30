@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 import { runAdmin } from '@kometolabs/mcp-analytics-receiver/admin';
 import { createOtlpSink } from '@kometolabs/mcp-analytics';
@@ -26,6 +27,15 @@ function delivery() {
   return { endpoint: `${url.origin}/v1/logs`, writeKey: decodeURIComponent(url.username) };
 }
 
+/** A failure description built from fixed text, safe to print. */
+class DemoStepError extends Error {}
+
+/** A driver error code such as ECONNREFUSED or 28P01, never its message. */
+function safeCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? ` (${code})` : '';
+}
+
 async function main() {
   const command = process.argv[2];
   const secret = process.env.MCP_ANALYTICS_IDENTITY_SECRET ?? DEMO_SECRET;
@@ -38,9 +48,34 @@ async function main() {
     console.log('Synthetic MCP outcomes:', await exerciseFetch(request => fetch(request), `http://127.0.0.1:${port}/mcp`)); return;
   }
   if (command === 'seed') {
-    const sink = createOtlpSink(delivery());
+    // A recording fetch names the kind of a failed attempt (status, timeout,
+    // network) without reading responses or exposing request contents.
+    let lastAttempt = 'no request was sent';
+    const recordingFetch: typeof fetch = async (input, init) => {
+      try {
+        const response = await fetch(input, init);
+        lastAttempt = `HTTP ${response.status}`;
+        return response;
+      } catch (error) {
+        lastAttempt = init?.signal?.aborted ? 'request timed out after 15 s' : 'network error (receiver unreachable)';
+        throw error;
+      }
+    };
+    // Generous for a receiver that is still warming up next to Grafana on a small machine.
+    const sink = createOtlpSink({ ...delivery(), timeoutMs: 15_000, fetch: recordingFetch });
     const events = createFixtures(new Date(), secret);
-    for (let i = 0; i < events.length; i += 100) await sink(events.slice(i, i + 100));
+    const batches = Math.ceil(events.length / 100);
+    for (let batch = 0; batch < batches; batch++) {
+      const slice = events.slice(batch * 100, batch * 100 + 100);
+      try {
+        await sink(slice);
+      } catch {
+        // Event IDs are stable, so a retry cannot duplicate stored events.
+        console.error(`Seed batch ${batch + 1} of ${batches} failed (${lastAttempt}); retrying once.`);
+        await delay(1000);
+        try { await sink(slice); } catch { throw new DemoStepError(`seed batch ${batch + 1} of ${batches} failed twice (${lastAttempt})`); }
+      }
+    }
     console.log(`Sent ${events.length} synthetic events through OTLP. Repeating on the same UTC day is idempotent.`);
     return;
   }
@@ -62,7 +97,9 @@ async function main() {
   }
   // Delegates to mcp-analytics-admin on one owner session.
   const client = operatorClient();
-  await client.connect();
+  try { await client.connect(); } catch (error) {
+    throw new DemoStepError(`cannot connect to the demo database${safeCode(error)}`);
+  }
   try {
     const steps = command === 'migrate'
       ? [['migrate'], ['configure', '--project', DEMO.projectId, '--server', DEMO.serverId,
@@ -75,4 +112,9 @@ async function main() {
   } finally { await client.end(); }
 }
 
-main().catch(() => { console.error('Demo command failed. Check local configuration and service health; no credentials or event payloads are logged.'); process.exitCode = 1; });
+main().catch((error: unknown) => {
+  // Only our own step messages are printed; other errors may carry values.
+  const detail = error instanceof DemoStepError ? `: ${error.message}` : '';
+  console.error(`Demo command failed${detail}. Check local configuration and service health; no credentials or event payloads are logged.`);
+  process.exitCode = 1;
+});

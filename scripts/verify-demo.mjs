@@ -74,6 +74,10 @@ try {
   for (let attempt = 0; attempt < 40 && live < seeded + 3; attempt++) { await delay(250); live = await count(); }
   assert.equal(live, seeded + 3, 'live demo calls reach the receiver');
   console.log(`docker compose --profile demo up -d: ${seeded} synthetic events seeded, value action configured, demo MCP server recorded 3 live calls`);
+} catch (error) {
+  // The demo's own output is metadata-only; show it so a CI failure is diagnosable.
+  try { process.stderr.write(docker(['logs', '--no-color', '--tail', '40', 'migrate', 'demo-seed', 'receiver', 'demo-server'])); } catch { /* reported above */ }
+  throw error;
 } finally {
   await database?.end().catch(() => {});
   try { docker(['down', '--volumes', '--remove-orphans']); } finally { await rm(temporary, { recursive: true, force: true }); }
