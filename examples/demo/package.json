@@ -11,8 +11,8 @@
   "dependencies": {
     "@mcp-analytics/sdk": "workspace:*",
     "@mcp-analytics/postgres": "workspace:*",
+    "@mcp-analytics/receiver": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
-    "@modelcontextprotocol/client": "2.0.0",
     "pg": "8.21.0",
     "zod": "4.4.3"
   },

@@ -1,7 +1,9 @@
 # PostgreSQL adapter
 
-`createPostgresSink` accepts an application-owned query function. The adapter does
-not open a connection, keep credentials, or require the `pg` package.
+`createPostgresSink` provides server-side persistence for the OTLP receiver and
+advanced direct integrations. It accepts an operator-owned query function and
+does not open a connection, keep credentials, or require the `pg` package.
+Ordinary applications configure the SDK's OTLP endpoint and write key.
 
 ```ts
 import { createPostgresSink } from '@mcp-analytics/postgres';
@@ -15,6 +17,21 @@ INSERT and resolves after its transaction commits when the supplied connection i
 in autocommit mode. If the application supplies a connection already inside a
 transaction, it owns that transaction's commit and must not treat the sink's
 resolution as a durable commit. Prefer a pool-level autocommit query callback.
+
+Packed installations include the same SQL assets under the public
+`@mcp-analytics/postgres/schema.sql` and
+`@mcp-analytics/postgres/demo-roles.sql` exports. Operators can locate and read
+them without knowing the package's directory layout:
+
+```ts
+import { readFile } from 'node:fs/promises';
+const schema = await readFile(new URL(import.meta.resolve('@mcp-analytics/postgres/schema.sql')), 'utf8');
+await operatorPool.query(schema);
+```
+
+Build and pack the SDK and adapter, then install both `.tgz` files together.
+`pnpm test:packages` verifies the packed dependency metadata, clean TypeScript
+and runtime imports, and byte-for-byte inclusion of these SQL files.
 
 `(project_id, event_id)` uniqueness makes repeated delivery idempotent. Tool
 requests retried by an MCP client remain separate observations with separate IDs.

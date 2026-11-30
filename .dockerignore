@@ -1,0 +1,13 @@
+.git
+.local
+.aws
+.codex
+.agents
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/*.tsbuildinfo
+artifacts
+coverage

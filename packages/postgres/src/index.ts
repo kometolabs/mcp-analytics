@@ -1,6 +1,6 @@
 import { validateEvent, type AnalyticsEvent, type EventSink } from "@mcp-analytics/sdk";
 
-/** Supply an application-owned pool.query wrapper; the core has no pg dependency. */
+/** Supply an operator-owned pool.query wrapper; the adapter has no pg dependency. */
 export type Query = (text: string, values?: unknown[]) => Promise<unknown>;
 
 const INSERT_EVENTS = `

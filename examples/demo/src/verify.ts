@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { createPostgresSink } from '@mcp-analytics/postgres';
+import { createOtlpSink } from '@mcp-analytics/sdk';
+import { encodeOtlpProtobuf } from '@mcp-analytics/sdk/otlp';
+import { createOtlpHandler } from '@mcp-analytics/receiver';
 import { createFixtures, SETTINGS_SQL } from './fixtures.js';
 import { createDemo, exerciseFetch } from './server.js';
 
@@ -30,12 +33,26 @@ export async function verifyStandalone() {
     }
     await db.exec(SETTINGS_SQL);
     const sink = createPostgresSink(async (sql, values) => db.query(sql, values));
+    const writeKey = 'standalone-test-write-key-not-secret';
+    const receive = createOtlpHandler({ projectId: 'demo', writeKey, sink });
+    const wirePayloads: string[] = [];
+    const localFetch: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      wirePayloads.push(await request.clone().text());
+      return receive(request);
+    };
+    const transport = createOtlpSink({ endpoint: 'http://receiver/v1/logs', writeKey, fetch: localFetch });
     const fixtures = createFixtures();
-    for (let i = 0; i < fixtures.length; i += 100) await sink(fixtures.slice(i, i + 100));
-    await sink(fixtures.slice(0, 100));
+    for (let i = 0; i < fixtures.length; i += 100) await transport(fixtures.slice(i, i + 100));
+    await transport(fixtures.slice(0, 100));
+    const protobuf = await receive(new Request('http://receiver/v1/logs', {
+      method: 'POST', headers: { 'content-type': 'application/x-protobuf', authorization: `Bearer ${writeKey}` },
+      body: Uint8Array.from(encodeOtlpProtobuf(fixtures.slice(0, 100))).buffer,
+    }));
+    assert.equal(protobuf.status, 200, 'Collector-compatible binary OTLP must reach the same canonical storage');
     const count = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM mcp_analytics.events');
     assert.equal(count.rows[0]?.count, fixtures.length, 'seed retries must be idempotent');
-    demo = createDemo(sink);
+    demo = createDemo(transport);
     const outcomes = await exerciseFetch(request => demo!.handler.fetch(request));
     await demo.analytics.flush();
     assert.equal(demo.analytics.getStats().queued, 0, 'live demo telemetry must flush');
@@ -46,6 +63,9 @@ export async function verifyStandalone() {
     assert.ok(['ok', 'tool_error', 'exception'].every(value => live.rows.some(row => row.outcome === value)));
     const dump = await db.query('SELECT row_to_json(e) AS event FROM mcp_analytics.events e');
     assert.ok(!JSON.stringify(dump.rows).includes('SENSITIVE_CANARY_NOT_ANALYTICS'));
+    assert.ok(!wirePayloads.join('').includes('SENSITIVE_CANARY_NOT_ANALYTICS'));
+    assert.ok(!wirePayloads.join('').includes('exercise-user'), 'raw identity must be hashed before OTLP export');
+    assert.ok(!wirePayloads.join('').includes(writeKey), 'write credentials must not enter event payloads');
     const moduleUrl = new URL('../../../grafana/build-dashboard.mjs', import.meta.url);
     const { dashboard } = await import(moduleUrl.href) as { dashboard: Dashboard };
     assert.equal(dashboard.uid, 'mcp-analytics-overview');
@@ -66,6 +86,7 @@ export async function verifyStandalone() {
     await db.exec('RESET ROLE');
     return { synthetic: true, fixtureEvents: fixtures.length, liveMcpOutcomes: outcomes,
       grafanaQueriesVerified: queries, duplicateSuppression: true, metadataOnly: true,
+      otlpExportVerified: true, otlpReceiverVerified: true, otlpProtobufVerified: true,
       readOnlyViews: true, grafanaUiVerified: false };
   } finally { await demo?.close(); await db.close(); }
 }

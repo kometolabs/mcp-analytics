@@ -1,14 +1,27 @@
 # MCP analytics SDK and Grafana integration plan
 
-Updated: 2026-11-29. Direction: standalone lightweight SDK and Grafana demo first; PreVibe is the intended first real user in a later stage. Commercial validation remains open.
+Updated: 2026-11-30. Direction: lightweight SDK with OTLP collection and one Grafana analytics page. The standalone demo, OTLP delivery/ingestion, and clean package-installation checks are complete. Remaining release acceptance is the current milestone. PreVibe integration and commercial validation remain later stages.
 
-This revision replaces the hosted-dashboard/ClickHouse-first approach with an open-source SDK and a Grafana/PostgreSQL integration kit. It preserves the metadata-only collection contract and explicit adoption-metric definitions.
+This revision uses OpenTelemetry's OTLP protocol for collection, a lightweight application SDK, and a self-hosted receiver backed by PostgreSQL and Grafana. It preserves the metadata-only collection contract and explicit adoption-metric definitions. Application developers configure an endpoint and write key; database connections and schema ownership belong to the analytics deployment.
 
-Implementation status: the standalone alpha is written, including the dependency-free SDK, PostgreSQL adapter, synthetic MCP demo, and one provisioned Grafana page. The default Compose setup uses Grafana's native dark theme, provisions a Viewer account, and provides a kiosk entry for the page. No additional plugin is required. Behavioral and embedded PostgreSQL checks cover the data path and dashboard queries. The user has verified the original demo works; the updated presentation, account provisioning, and kiosk appearance need verification in the running installation because this development environment blocks Docker access. No PreVibe integration work is included. See the repository README for setup and exact verification limits.
+Implementation status: the standalone SDK, authenticated OTLP receiver, PostgreSQL adapter, synthetic MCP demo, and one provisioned Grafana page are built. The SDK has no runtime dependencies; integrating applications configure an endpoint and write key. The default Compose setup uses Grafana's native dark theme, provisions a Viewer account, and provides a kiosk entry for the page. No additional Grafana plugin is required. The user verified the page's final appearance, including dark mode, Viewer/kiosk access, user labels, and the single-line header. On 2026-11-30, all 94 behavioral/SQL tests and TypeScript checks passed. Clean SDK/adapter tarball consumers passed runtime and TypeScript checks, including SQL/setup assets. An isolated Docker deployment verified Collector 0.166.0 forwarding as Protobuf/gzip into PostgreSQL 18.7, all 44 dashboard-query scenarios, actual service restarts, SDK process-exit/flush behavior, backup/restore with deletion reapplication, and Grafana provisioning. Docker and localhost checks ran with elevated access; previous environment blocks no longer prevent this verification. Full dashboard-value reconciliation, performance measurements, and license/release metadata remain open. No PreVibe integration work is included.
+
+### Progress as of 2026-11-30
+
+| Stage or milestone | Status | Evidence or remaining work |
+|---|---|---|
+| Stage A: standalone implementation and demo | **Complete** | SDK, PostgreSQL adapter, synthetic MCP workload, one analytics page, native dark mode, Viewer/kiosk setup, and local runbook. Automated checks pass; the user confirmed the running demo and final UI. |
+| Manual demo installation and MCP client test | **Complete — user verified** | The user ran the README setup commands and confirmed the demo MCP works. Root `.mcp.json` configures `mcp-analytics-demo` at `http://127.0.0.1:4318/mcp`. |
+| Stage A2: OTLP collection | **Complete for the supported standalone profile** | Default SDK export, versioned profile, authenticated JSON/Protobuf/gzip receiver, internal persistence, default deployment, and real Collector forwarding verified. |
+| Alpha distribution and release checks | **Package installation verified; release acceptance current** | SDK and adapter tarballs work in clean consumers without workspace links; SQL/setup assets ship. Dashboard-value reconciliation, performance measurements, license/release metadata, and publication remain open. |
+| PreVibe integration | **Not started — deferred** | Requires an explicitly started integration stage. |
+| Stage B: independently operated installation | **Not started** | A clean local package test is preparation, not this external installation. |
+| Stage C: paid installation and maintenance validation | **Not started** | External installations, payments, and renewal evidence remain untested. |
+| Public open-source release | **Not started** | License choice, release packaging, and publication remain open. |
 
 ## 1. Product decision and selected first user
 
-Build an **open-source MCP analytics integration kit**: a lightweight TypeScript SDK, an application-owned PostgreSQL sink adapter, and **one provisioned Grafana analytics page**, with supporting queries. The page should have a simple Plausible-like hierarchy. Customers use their existing infrastructure and familiar tools.
+Build an **open-source MCP analytics integration kit**: a lightweight TypeScript SDK, a self-hosted OTLP receiver with an internal PostgreSQL adapter, and **one provisioned Grafana analytics page**, with supporting queries. The page should have a simple Plausible-like hierarchy. Customers use their existing infrastructure and familiar tools.
 
 **The SDK exists from day one. This stage is entirely standalone:** SDK, generic PostgreSQL adapter, Grafana assets, and an isolated demo application with synthetic data, all in the MCP analytics workspace. Do not access or change the PreVibe codebase, connect to its production services, or use its credentials or data during this stage.
 
@@ -18,9 +31,9 @@ PreVibe remains the intended first real user after the standalone kit is ready a
 
 The initial value is reduced installation and maintenance work: consistent events, useful adoption queries, privacy controls, and a tested integration. Basic observability, configurable payload suppression, and generic funnels already have strong substitutes. The commercial hypothesis is paid setup and maintenance; recurring revenue is not established.
 
-The reusable package has its own event contract, versioning, documentation, synthetic fixtures, and compatibility tests. Application-specific persistence and identity mapping live behind adapters. The plan intentionally contains no application code paths or dependencies on another product's private tables or internal queries.
+The reusable package has a documented event profile, versioning, synthetic fixtures, and compatibility tests. OTLP supplies the public wire format and transport; the profile defines the meaning of our analytics events. Identity mapping stays in the application's execution hook. PostgreSQL persistence is internal to the receiver, with direct sink callbacks retained as an advanced option. The plan contains no application code paths or dependencies on another product's private tables or internal queries.
 
-The first alpha uses PostgreSQL plus Grafana. A separate hosted dashboard, hosted ingest service, ClickHouse deployment, customer account system, and subscription billing service are outside this build.
+The first alpha uses a self-hosted OTLP receiver, PostgreSQL, and Grafana. A vendor-hosted ingest service or dashboard, ClickHouse deployment, customer account system, and subscription billing service are outside this build.
 
 ## 2. Additional research and its implications
 
@@ -87,21 +100,47 @@ Unauthenticated servers can receive aggregate tool statistics. Reliable user act
 
 ### Stage A: standalone alpha, 5–8 engineering days
 
-- Build and package the lightweight SDK first, then use its public API in a small synthetic demo application.
-- Add a generic application-owned sink and an isolated PostgreSQL demo database, with a dedicated analytics table/schema and restricted Grafana views.
-- Deliver one analytics page combining usage, tool/client breakdowns, and compact activation/retention measures, with visible coverage and incomplete cohorts.
-- Supply deterministic synthetic history and a live demo workload so the page and event pipeline can be verified without production data.
-- Implement and test retention, deletion, access controls, and privacy checks in the demo. Document backup expiry and operator responsibilities before any later production installation. Use a 30-day raw-event window initially so the default cohort measurements remain possible.
+**Status: implementation, demo, and package-installation checks complete; remaining release acceptance is open.** The day range is the original planning estimate, not measured time spent.
+
+- [x] Build the lightweight SDK and use its public API in a small synthetic demo application through workspace packages.
+- [x] Add a generic application-owned sink and an isolated PostgreSQL demo database, with a dedicated analytics table/schema and restricted Grafana views.
+- [x] Deliver one analytics page combining usage, tool/client breakdowns, and compact activation/retention measures, with visible coverage and incomplete cohorts.
+- [x] Supply deterministic synthetic history and a live demo workload so the page and event pipeline can be verified without production data.
+- [x] Implement and test retention, deletion, access controls, and privacy checks in the demo. Document backup expiry and operator responsibilities, with a 30-day raw-event window.
+- [x] Verify the final native-dark page, Viewer/kiosk entry, user labels, and single-line header in the running demo (user verification).
+- [x] Add the root `.mcp.json` demo configuration, run the README installation commands, and verify the demo MCP from a client (user confirmed successful testing on 2026-11-30).
+- [x] Package both SDK and PostgreSQL adapter for installation outside the workspace, including schema/setup assets and documentation.
+- [x] Verify packed dependency metadata and a clean consumer's TypeScript imports and runtime use without workspace links (`pnpm test:packages`).
 
 PreVibe integration, historical imports, production deployment, and production access are outside Stage A.
 
-Alpha gate: live demo calls produce SDK events visible in Grafana; counts match deterministic fixtures; delivery retries do not inflate metrics; planted sensitive values do not appear in analytics egress/logs; telemetry failures preserve tool behavior. Synthetic history verifies cohort queries without implying measured production adoption.
+Alpha gate: live demo calls produce SDK events visible in Grafana; counts match deterministic fixtures; delivery retries do not inflate metrics; planted sensitive values do not appear in analytics egress/logs; telemetry failures preserve tool behavior. The live demo, implementation, and distribution checks are complete; full dashboard-versus-fixture reconciliation remains open in section 10. Synthetic history verifies cohort queries without implying measured production adoption.
+
+### Stage A2: OTLP collection
+
+**Status: complete for the supported standalone profile, verified 2026-11-30.** This milestone preserves the existing single-page Grafana experience. Reproduce behavioral checks with `pnpm test`, packed installations with `pnpm test:packages`, and the isolated real-service path with `pnpm test:deployment`. The deployment verifier creates fresh volumes and random localhost ports and removes only its own test resources. It does not access the existing demo or another application.
+
+- [x] Make OTLP/HTTP export the normal SDK integration: endpoint, write key, and one tool-execution hook. Preserve identity hashing and the current bounded queue/retry/flush behavior. Keep the custom sink option for advanced integrations and tests.
+- [x] Define a versioned, metadata-only event profile using standard OpenTelemetry LogRecords and event names for tool calls, authorization, and value completion. Reuse applicable standard MCP attributes; document custom analytics attributes. Keep analytics events independent of trace sampling and preserve event UUIDs across delivery retries. See the shipped [v1 profile](../packages/sdk/OTLP.md).
+- [x] Implement an authenticated `/v1/logs` receiver for OTLP/HTTP JSON and binary Protobuf, including bounded gzip handling. Authorize the configured project, validate the full batch before persistence, enforce request/event/concurrency limits, and avoid logging bodies, secrets, or raw errors.
+- [x] Persist accepted batches through the existing internal PostgreSQL adapter. Acknowledge only after commit; preserve `(project_id, event_id)` deduplication. Integrating applications do not need database credentials or a database driver.
+- [x] Supply default deployment/configuration and optional forwarding from an existing OpenTelemetry Collector. Add a dedicated receiver port without colliding with the current demo MCP endpoint. Keep native dark mode, Viewer/kiosk access, and the one-line header. Receiver uses localhost 4319; the optional Collector uses 4320. See [Collector setup](../otel/README.md).
+- [x] Exercise the public SDK through the OTLP receiver into PostgreSQL and all dashboard queries. Test JSON/Protobuf interoperability, authentication/project isolation, payload and decompression limits, retries/duplicates, partial-success handling, and metadata-only export. Real Collector/Protobuf/gzip forwarding and all 44 query scenarios pass; local HTTP tests pass without skips when elevated.
+- [x] Package and install the SDK in a clean consumer outside the workspace; verify runtime and TypeScript use without workspace links. Ship SQL/setup assets with the server-side persistence package.
+
+The first implementation supports OTLP/HTTP logs for this documented analytics profile. It does not claim to ingest arbitrary logs, derive complete product analytics from arbitrary MCP spans, or implement OTLP/gRPC, traces, and metrics endpoints. Existing collectors can forward this event stream over OTLP/HTTP. The receiver translates it into the existing analytics tables; OpenTelemetry itself is not the storage backend.
+
+Sources: [OTLP protocol](https://opentelemetry.io/docs/specs/otlp/), [LogRecord/event model](https://opentelemetry.io/docs/specs/otel/logs/data-model/), [MCP conventions, currently Development](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md), [Collector HTTP exporter](https://github.com/open-telemetry/opentelemetry-collector/blob/main/exporter/otlphttpexporter/README.md).
 
 ### Later stage: PreVibe integration
+
+**Status: not started; deferred.**
 
 When explicitly started, inspect the application's actual runtime and MCP versions, integrate the released SDK through its public API, map identity/auth milestones, and configure a restricted production sink. Re-estimate this work then; it is not part of the standalone alpha estimate. Import historical metadata only through a safe explicit mapping and preserve missing measurements as unknown. Retention observations require real elapsed follow-up time.
 
 ### Stage B: independent installation, about one additional engineering week
+
+**Status: not started.**
 
 Install the same released package on one independently operated server using the supported runtime/database profile. Provide synthetic examples so the second application does not need access to PreVibe data or implementation details.
 
@@ -110,6 +149,8 @@ Measure setup time, manual steps, identity coverage, missing outcomes, overhead,
 Do not expand into several databases, runtimes, or auth providers to satisfy the first outside request. Fix the reusable integration and documentation within the chosen profile.
 
 ### Stage C: test payment before broader investment
+
+**Status: not started.**
 
 - Contact 20 qualified commercial operators or platform teams that already use Grafana and can name a recurring MCP adoption question.
 - Aim for three external installations in total, including Stage B's independent installation.
@@ -127,7 +168,8 @@ If users adopt the free kit but consistently decline paid installation and maint
 | Outcome observation | Preserve handler results and thrown errors; record coarse success, tool-error, and exception outcomes. Treat supported intermediate results separately. |
 | Context | Accept configured tool aliases, safe client/source labels, environment/server identifiers, and a customer-owned subject resolver. Hash identities locally. |
 | Delivery | Bounded batching, stable event IDs, a configurable asynchronous sink, bounded retries, explicit flush/shutdown, and dropped-event diagnostics. |
-| Persistence adapter | Use the host application's existing database access to write analytics events. Keep credentials and application table mapping outside SDK core. |
+| Collection | Export the fixed metadata profile as OTLP/HTTP events to the bundled receiver or through an existing Collector. Application configuration uses an endpoint and write key. |
+| Persistence adapter | Receiver-owned PostgreSQL access writes canonical events; direct application-owned sinks remain an advanced option. Keep database credentials outside the default SDK integration. |
 | Milestone hook | A small provider-neutral API for authorization and application completion events, exercised by synthetic demo milestones. Production-provider wiring is deferred. |
 | Grafana assets | One version-controlled dashboard definition, data-source configuration, SQL views/queries, and synthetic data for installation verification. |
 | Documentation | Supported runtime/MCP versions, event fields, collection guarantees, deployment steps, known gaps, retention/deletion runbook, and a second-app example. |
@@ -148,7 +190,7 @@ The default presentation uses Grafana's native dark theme and built-in panels, w
 
 Select and pin one supported long-lived Node/TypeScript MCP configuration for the demo. The standalone build does not depend on inspecting PreVibe's configuration. A documented execution wrapper is sufficient; universal transport interception is not required for the initial SDK.
 
-Defer general protocol discovery/resource/prompt instrumentation, detailed cancellation/timeout adapters, Python, serverless runtimes, OTLP exporters, broad auth adapters, session replay, intent inference, schema mutation, Sankey diagrams, uptime/schema probes, public badges, benchmarks, billing meters, digests, and custom Grafana plugins.
+Defer general protocol discovery/resource/prompt instrumentation, detailed cancellation/timeout adapters, Python, serverless runtimes, OTLP/gRPC and additional signals, broad auth adapters, session replay, intent inference, schema mutation, Sankey diagrams, uptime/schema probes, public badges, billing meters, digests, and custom Grafana plugins. Basic SDK/database performance measurements remain a release-acceptance item; a public comparative benchmark product is deferred.
 
 Add alerts only when an actionable threshold is clear; ordinary Grafana alerting can supply the delivery mechanism. A quiet server is not necessarily down. Show invalid-input and repeat-call indicators only when the available evidence supports them; polling is not proof of agent confusion. Response bytes are not actual model token use.
 
@@ -227,26 +269,30 @@ This contract governs the analytics events and exported views. The host product 
 ## 8. Technical architecture for the first installation
 
 ```text
-Synthetic MCP demo (production integration later)
+Existing MCP app / synthetic demo (production integration later)
   one dispatcher wrapper + explicit application/auth milestones
                          |
-        lightweight SDK: allowlist + HMAC + bounded queue
+       lightweight SDK: allowlist + HMAC + bounded queue
                          |
-              application-owned batch sink
+                  OTLP/HTTP log events
+          (optional existing OpenTelemetry Collector)
                          |
-        dedicated analytics tables in isolated PostgreSQL
+        authenticated analytics receiver + event validation
                          |
-            restricted, sanitized analytics views
+          internal PostgreSQL adapter + canonical tables
                          |
-                 isolated Grafana demo
-           one provisioned analytics page and queries
+             restricted, sanitized analytics views
+                         |
+             one provisioned Grafana analytics page
 ```
 
-The SDK owns collection semantics; the application adapter owns persistence. Grafana owns visualization. The package must be installable without the product vendor operating a telemetry service.
+The SDK owns collection semantics and standard OTLP delivery. The self-hosted receiver owns persistence and project-scoped write authentication. Grafana owns visualization. The kit is installable without the product vendor operating a telemetry service, and integrating applications do not manage the receiver's database connection.
 
 ### SDK integration and delivery
 
-Select the actual supported SDK/runtime releases before implementation. Do not assume one transport hook covers every MCP generation. Prefer a public execution wrapper and explicit metadata resolvers; avoid private monkey patches. The official TypeScript SDK has separate v2 server/client packages and a v1 maintenance line. [Official SDK](https://github.com/modelcontextprotocol/typescript-sdk).
+The default SDK accepts an OTLP logs endpoint and write key instead of a database callback. A supplied sink remains available for tests and advanced direct integrations. Use standard OTLP/HTTP request/response encoding and retry semantics, handle partial-success responses without resending accepted records, and expose permanent rejection through bounded delivery diagnostics. Never forward write keys on HTTP redirects. Avoid introducing a global OpenTelemetry provider or mandatory auto-instrumentation runtime into the host app.
+
+The verified demo uses Node 26.13.0 on the host and 26.13.1 in the receiver image, TypeScript 6.0.3, MCP server 2.4.0, PostgreSQL 18.7, Grafana 13.3.2, and optional Collector 0.166.0. Demo requests use HTTP directly and need no MCP client package. Package engine declarations allow Node 22+, with 22.18+ required by the workspace/receiver; no broader runtime/version matrix has been verified. Do not assume one transport hook covers every MCP generation. Prefer a public execution wrapper and explicit metadata resolvers; avoid private monkey patches. The official TypeScript SDK has separate v2 server/client packages and a v1 maintenance line. [Official SDK](https://github.com/modelcontextprotocol/typescript-sdk).
 
 Construct the metadata object before enqueueing it. Never queue the original request, result, exception, or authentication context. The observer must not change returned values, thrown errors, or tool schemas. Failures of context resolution, hashing, or telemetry delivery affect only telemetry.
 
@@ -266,7 +312,7 @@ Use finite event/byte queues, a maximum retry horizon, bounded flush deadlines, 
 
 Import historical metadata only through an explicit mapping. Mark missing durations, identity evidence, and authorization history as unknown. Latency starts when instrumentation starts; later retention cohorts require real elapsed follow-up time.
 
-An optional OpenTelemetry exporter can follow demand from a second installation. Keep the internal schema independent and strip non-allowlisted fields before export. Current MCP semantic conventions are Development and retain legacy examples; any mapping needs a pinned version. [OTel MCP conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md).
+OTLP export and ingestion are the default collection path in Stage A2. Keep the canonical storage schema independent of wire encoding and enforce the metadata allowlist before export and persistence. Product activation/retention still need stable application identities and explicit milestones. Current MCP semantic conventions are Development and retain legacy examples; pin the profile and test mappings rather than promising universal instrumentation compatibility. [OTel MCP conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md).
 
 ### Initial event contract
 
@@ -302,28 +348,35 @@ Measure engineering hours per installation, recurring support hours, compatibili
 
 The planning estimate is **5–8 engineering days for the standalone alpha, including the SDK from day one and the synthetic demo**. PreVibe integration is deferred and will be estimated separately when that stage starts. Allow about **five additional engineering days** for an independent installation and packaging once a production-ready integration profile exists. These are approximate estimates for one experienced builder.
 
-| Workstream | Estimated effort | Concrete result |
-|---|---|---|
-| SDK core, contract, and meaningful tests | 1–2 days | Packaged public API, metadata-only wrapper, hashing, bounded delivery, explicit flush. |
-| Generic adapter, persistence, and demo | 1–2 days | Demo uses the public SDK; committed/idempotent writes and synthetic identity/milestone mapping. |
-| Grafana page and report queries | 1–2 days | One Plausible-like analytics page with restricted database access and the sections defined above. |
-| Deployment, checks, documentation, and contingency | About 2 days | Repeatable provisioning, verified behavior, and installation/runbook documentation. |
-| Planning allowance for the above work | **5–8 days total** | Standalone alpha, including the lightweight SDK and demo; no PreVibe work. |
-| Second independent application | **About 5 additional days** | Same SDK and event contract installed without private application dependencies. |
+| Workstream | Estimated effort | Status | Concrete result |
+|---|---|---|---|
+| SDK core, contract, and meaningful tests | 1–2 days | **Implementation and package verification complete** | Public workspace and packed APIs, metadata-only wrapper, hashing, bounded OTLP delivery, explicit flush. Clean runtime and TypeScript consumers pass. |
+| Generic adapter, persistence, and demo | 1–2 days | **Implementation complete** | Demo uses the public SDK; committed/idempotent writes and synthetic identity/milestone mapping. |
+| Grafana page and report queries | 1–2 days | **Implementation and UI complete** | One analytics page with restricted database access; all query scenarios execute. Full fixture reconciliation is pending. |
+| Deployment, checks, documentation, and contingency | About 2 days | **Deployment verified; remaining release checks pending** | User-verified UI plus isolated Docker/Collector, restart, restore, Grafana provisioning, package, and SQL checks; updated runbooks. |
+| Planning allowance for the above work | **5–8 days total** | **Standalone demo and Stage A2 complete** | The remaining release acceptance items below are open. No PreVibe work. |
+| Second independent application | **About 5 additional days** | **Not started** | Same SDK and event contract installed without private application dependencies. |
 
 The estimate assumes a local/container development environment, a long-lived Node runtime, and synthetic identity/auth hooks. Confirm local prerequisites on day one. No PreVibe repository access, production credentials, or production infrastructure is required. Deep transport observation, several SDK versions, or production deployment requirements require separate estimation.
 
 Grafana Marketplace development and external review are excluded. A custom plugin is not needed to use the first SDK and analytics page. Retention observation time is also separate from engineering time: a seven-day activation window and subsequent week-two retention can take nearly three weeks to mature.
 
-Release acceptance requires:
+Release acceptance status:
 
-- The demo imports the packaged SDK and uses its public interface; no access to private application internals or production data from the library or fixtures.
-- Handler return values and thrown errors remain unchanged; tool-error results are classified correctly; telemetry outages do not fail tool requests.
-- Planted sensitive values are absent from event payloads, logs, retries, and sink errors.
-- Retry and restart checks verify stable IDs, duplicate suppression, bounded memory, flush behavior, and visible best-effort loss limits.
-- Dashboard counts and cohort denominators match hand-calculated fixtures, including missing identity, duplicate/late events, incomplete windows, and intermediate results.
-- The Grafana role can query the approved views and cannot read private tables or write data. Retention/deletion/restore instructions work on the supported database profile.
-- SDK overhead and database/query load are measured against a baseline before advertising performance or setup-time claims.
+- [x] Stage A2: authenticated OTLP export/ingestion, Collector interoperability, default deployment, and SDK-to-Grafana-query verification are complete.
+- [x] The demo uses the SDK's public workspace interface without private application internals or production data.
+- [x] The user completed the documented demo setup and confirmed the demo MCP client test succeeds; the root `.mcp.json` points to the local synthetic MCP endpoint.
+- [x] The demo or a clean consumer imports the distributed SDK/adapter artifacts successfully, including the SQL/setup assets (`pnpm test:packages`).
+- [x] Handler return values and thrown errors remain unchanged; tool-error results are classified correctly; telemetry outages do not fail tool requests.
+- [x] Metadata validation and planted sensitive-value checks cover SDK export, retries, and sink errors without exposing original payloads.
+- [x] In-process retry checks verify stable IDs, duplicate suppression, bounded memory, bounded flush behavior, and best-effort loss diagnostics.
+- [x] Verify behavior across actual process restarts: committed PostgreSQL data and duplicate suppression survive receiver/database/Collector restarts; an abruptly terminated SDK loses unflushed memory, while graceful shutdown commits its event (`pnpm test:deployment`).
+- [x] All 44 dashboard-query scenarios execute; SQL tests verify cohort boundaries, identity gaps, duplicate suppression, and intermediate-result handling.
+- [ ] Reconcile every displayed dashboard count and cohort denominator against hand-calculated fixtures, including late events and incomplete windows.
+- [x] The Grafana database role can query approved views but cannot read private tables or write data. Retention and deletion behavior is tested.
+- [x] Rehearse PostgreSQL 18.7 backup/restore and reapplication of subject deletions; restored base rows and both analytics views match the deletion state (`pnpm test:deployment`). Operator backup expiry and deletion records remain operational responsibilities.
+- [ ] Measure SDK overhead and database/query load against a baseline before advertising performance or setup-time claims.
+- [ ] Choose the original package's license and complete release metadata before public open-source publication.
 
 ## 11. Acquisition and learning from usage
 
@@ -334,4 +387,4 @@ Release acceptance requires:
 - Keep the supported installation profile narrow until the second independent application works. Use paid requests to prioritize further adapters.
 - Revisit Marketplace packaging only after useful ongoing analytics and actual payment are demonstrated. Keep public usage, paid setup, and maintenance renewal as separate measures.
 
-The execution order is **standalone SDK + PostgreSQL/Grafana synthetic demo → later PreVibe integration → independent installation → paid setup/maintenance validation → optional Marketplace or fleet product**. The current stage ends with the standalone demo. The open-source kit remains useful even if the commercial experiment does not produce a recurring business.
+The execution order is **standalone SDK + PostgreSQL/Grafana synthetic demo (complete) → OTLP collection and clean SDK installation (complete) → remaining release checks (current) → later PreVibe integration (deferred) → independent installation → paid setup/maintenance validation → optional Marketplace or fleet product**. The current work stays within the standalone project. The open-source kit remains useful even if the commercial experiment does not produce a recurring business.

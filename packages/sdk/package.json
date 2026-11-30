@@ -1,17 +1,20 @@
 {
   "name": "@mcp-analytics/sdk",
   "version": "0.1.0",
-  "description": "Metadata-only MCP analytics with a bounded, application-owned delivery sink",
+  "description": "Lightweight metadata-only MCP analytics with standard OTLP event delivery",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist", "README.md"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./otlp": { "types": "./dist/otlp-protocol.d.ts", "import": "./dist/otlp-protocol.js" }
+  },
+  "files": ["dist", "README.md", "OTLP.md"],
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node test/sdk.test.mjs"
+    "test": "node --test test/*.test.mjs"
   }
 }

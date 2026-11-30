@@ -1,0 +1,31 @@
+# Dedicated metadata-only analytics pipeline. SDKs use this HTTP logs endpoint;
+# the Collector supplies the receiver write key on its outbound request.
+receivers:
+  otlp/analytics:
+    protocols:
+      http:
+        endpoint: ${env:ANALYTICS_COLLECTOR_HTTP_ENDPOINT}
+
+exporters:
+  otlp_http/analytics:
+    logs_endpoint: ${env:ANALYTICS_OTLP_ENDPOINT}
+    headers:
+      Authorization: Bearer ${env:ANALYTICS_WRITE_KEY}
+    encoding: proto
+    compression: gzip
+    timeout: 5s
+    # Keep downstream errors visible to the SDK instead of acknowledging an
+    # asynchronous in-memory queue. Retries preserve the original event IDs.
+    sending_queue:
+      enabled: false
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 3s
+      max_elapsed_time: 10s
+
+service:
+  pipelines:
+    logs/analytics:
+      receivers: [otlp/analytics]
+      exporters: [otlp_http/analytics]

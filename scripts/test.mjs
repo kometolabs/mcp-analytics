@@ -3,8 +3,11 @@ import { spawnSync } from 'node:child_process';
 // Direct execution preserves the individual node:test diagnostics on Node 26.
 for (const file of [
   'packages/sdk/test/sdk.test.mjs',
+  'packages/sdk/test/otlp-protocol.test.mjs',
+  'packages/sdk/test/otlp.test.mjs',
   'packages/postgres/test/postgres.test.mjs',
   'packages/postgres/test/sql.test.mjs',
+  'packages/receiver/test/receiver.test.mjs',
   'test/grafana-viewer.test.mjs',
   'test/standalone.test.mjs',
 ]) {

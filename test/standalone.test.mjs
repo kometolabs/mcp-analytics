@@ -5,12 +5,15 @@ import { verifyStandalone } from '../examples/demo/dist/verify.js';
 import { serveDemo, exerciseFetch } from '../examples/demo/dist/server.js';
 import { dashboard } from '../grafana/build-dashboard.mjs';
 
-test('synthetic MCP → public SDK → PostgreSQL → all dashboard queries', { timeout: 60_000 }, async () => {
+test('synthetic MCP → public SDK → OTLP receiver → PostgreSQL → all dashboard queries', { timeout: 60_000 }, async () => {
   const result = await verifyStandalone();
   assert.ok(result.fixtureEvents > 500);
   assert.equal(result.grafanaQueriesVerified, 44);
   assert.deepEqual(result.liveMcpOutcomes, ['ok', 'tool_error', 'exception']);
   assert.equal(result.metadataOnly, true);
+  assert.equal(result.otlpExportVerified, true);
+  assert.equal(result.otlpReceiverVerified, true);
+  assert.equal(result.otlpProtobufVerified, true);
 });
 
 test('one provisioned dashboard stays in sync with its reviewed source', async () => {

@@ -23,6 +23,50 @@ services:
       retries: 30
     stop_grace_period: 20s
 
+  receiver:
+    build:
+      context: .
+      dockerfile: packages/receiver/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${ANALYTICS_RECEIVER_PORT:-4319}:4318
+    environment:
+      ANALYTICS_HOST: 0.0.0.0
+      ANALYTICS_PORT: '4318'
+      ANALYTICS_PROJECT_ID: ${ANALYTICS_PROJECT_ID:-demo}
+      ANALYTICS_WRITE_KEY: ${ANALYTICS_WRITE_KEY:-local-demo-write-key-change-before-real-use}
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGDATABASE: mcp_analytics
+      PGUSER: mcp_writer
+      PGPASSWORD: ${ANALYTICS_WRITER_PASSWORD:?Set the demo writer password}
+    healthcheck:
+      test: [CMD, node, --input-type=module, -e, 'const r = await fetch("http://127.0.0.1:4318/health"); process.exit(r.ok ? 0 : 1)']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    stop_grace_period: 15s
+
+  # Optional dedicated Collector; the SDK can also send directly to receiver.
+  collector:
+    image: otel/opentelemetry-collector:0.166.0
+    profiles: [collector]
+    depends_on:
+      receiver:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${ANALYTICS_COLLECTOR_PORT:-4320}:4318
+    environment:
+      ANALYTICS_COLLECTOR_HTTP_ENDPOINT: 0.0.0.0:4318
+      ANALYTICS_OTLP_ENDPOINT: http://receiver:4318/v1/logs
+      ANALYTICS_WRITE_KEY: ${ANALYTICS_WRITE_KEY:-local-demo-write-key-change-before-real-use}
+    command: [--config=/etc/otelcol/analytics.yaml]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/analytics.yaml:ro
+
   grafana:
     image: grafana/grafana:13.3.2
     depends_on:

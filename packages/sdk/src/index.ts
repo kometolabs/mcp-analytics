@@ -1,5 +1,8 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { createOtlpTransport, getOtlpFailure, type OtlpSinkOptions } from './otlp.js';
+
+export type { OtlpSinkOptions } from './otlp.js';
 
 export type SubjectType = 'user' | 'account' | 'service';
 export type Outcome = 'ok' | 'tool_error' | 'exception' | 'input_required';
@@ -40,7 +43,7 @@ export interface AnalyticsEvent {
 
 export type EventSink = (events: readonly AnalyticsEvent[]) => Promise<void>;
 
-export interface AnalyticsConfig {
+interface AnalyticsOptions {
   projectId: string;
   serverId: string;
   environment: string;
@@ -49,7 +52,6 @@ export interface AnalyticsConfig {
   tools: readonly string[];
   clients?: readonly string[];
   sources?: readonly string[];
-  sink: EventSink;
   maxQueueEvents?: number;
   maxQueueBytes?: number;
   batchSize?: number;
@@ -60,6 +62,20 @@ export interface AnalyticsConfig {
   sinkTimeoutMs?: number;
   flushTimeoutMs?: number;
   now?: () => Date;
+}
+
+export type AnalyticsConfig = AnalyticsOptions & (
+  | { endpoint: string; writeKey: string; requestTimeoutMs?: number; sink?: never }
+  | { sink: EventSink; endpoint?: never; writeKey?: never; requestTimeoutMs?: never }
+);
+
+/** Standard OTLP export, also available as an explicit sink for advanced use. */
+export function createOtlpSink(options: OtlpSinkOptions): EventSink {
+  const transport = createOtlpTransport(options);
+  return async (events) => {
+    const canonical = Object.freeze(events.map(validateEvent));
+    await transport(canonical);
+  };
 }
 
 export interface AnalyticsStats {
@@ -206,8 +222,8 @@ function sleep(timeoutMs: number): Promise<void> {
 }
 
 export function createAnalytics(config: AnalyticsConfig): Analytics {
-  if (!config || !isSlug(config.projectId) || !isSlug(config.serverId) || !isSlug(config.environment) || !validSecret(config.identitySecret) || typeof config.sink !== 'function') throw new TypeError('Invalid analytics configuration');
-  const { projectId, serverId, environment, identitySecret, sink } = config;
+  if (!config || !isSlug(config.projectId) || !isSlug(config.serverId) || !isSlug(config.environment) || !validSecret(config.identitySecret)) throw new TypeError('Invalid analytics configuration');
+  const { projectId, serverId, environment, identitySecret } = config;
   const identityKeyVersion = config.identityKeyVersion ?? 'v1';
   if (!isSlug(identityKeyVersion) || (config.now !== undefined && typeof config.now !== 'function')) throw new TypeError('Invalid analytics configuration');
   const tools = configuredSet(config.tools);
@@ -222,6 +238,16 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
   const maxRetryAgeMs = integerOption(config.maxRetryAgeMs, 30_000, 1);
   const sinkTimeoutMs = integerOption(config.sinkTimeoutMs, 2000, 1);
   const flushTimeoutMs = integerOption(config.flushTimeoutMs, 5000, 1);
+  let sink: EventSink;
+  try {
+    if (config.sink !== undefined) {
+      if (typeof config.sink !== 'function' || config.endpoint !== undefined || config.writeKey !== undefined || config.requestTimeoutMs !== undefined) throw new Error();
+      sink = config.sink;
+    } else {
+      sink = createOtlpSink({ endpoint: config.endpoint, writeKey: config.writeKey,
+        timeoutMs: integerOption(config.requestTimeoutMs, sinkTimeoutMs, 1) });
+    }
+  } catch { throw new TypeError('Invalid analytics configuration'); }
   const now = config.now ?? (() => new Date());
   const counts = { sent: 0, dropped: 0, retries: 0, sinkErrors: 0 };
   let queue: Entry[] = [];
@@ -301,12 +327,18 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
     const batch = Object.freeze(entries.map((entry) => entry.event));
     attempt.promise = Promise.resolve().then(() => sink(batch)).then(() => {
       remove(entries, 'sent');
-    }, () => {
+    }, (error: unknown) => {
       if (!attempt.timeoutCounted) counts.sinkErrors += 1;
+      const failure = getOtlpFailure(error);
+      if (failure?.retryable === false) { remove(entries, 'dropped'); return; }
       const time = performance.now();
       const exhausted = entries.filter((entry) => entry.attempts > maxRetries || time - entry.queuedAt >= maxRetryAgeMs);
       remove(exhausted, 'dropped');
-      for (const entry of entries) entry.nextAttemptAt = time + Math.min(retryDelayMs * 2 ** Math.min(entry.attempts - 1, 20), maxRetryAgeMs);
+      for (const entry of entries) {
+        const backoff = retryDelayMs * 2 ** Math.min(entry.attempts - 1, 20);
+        const remaining = Math.max(0, maxRetryAgeMs - (time - entry.queuedAt));
+        entry.nextAttemptAt = time + Math.min(Math.max(backoff, failure?.retryAfterMs ?? 0), remaining);
+      }
     }).finally(() => {
       if (activeSink === attempt) activeSink = undefined;
     });

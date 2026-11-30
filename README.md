@@ -14,14 +14,15 @@ pnpm build
 pnpm demo:verify
 ```
 
-The verifier runs the real MCP handler and public analytics SDK against PGlite, an embedded PostgreSQL engine. It seeds deterministic fixtures, retries a batch, exercises successful/failed MCP tools, checks a sensitive canary stays out of analytics, and executes every page query with default, client, historical, and empty selections. It also verifies the restricted database reader. This checks the data path and SQL; it does not start or visually verify Grafana.
+The verifier runs the real MCP handler and public analytics SDK through an in-process OTLP receiver into PGlite, an embedded PostgreSQL engine. It seeds deterministic fixtures, retries JSON/Protobuf batches, exercises successful/failed MCP tools, checks a sensitive canary stays out of analytics, and executes every page query with default, client, historical, and empty selections. It also verifies the restricted database reader. This checks the data path and SQL; it does not start or visually verify Grafana.
 
 ```sh
 pnpm typecheck
 pnpm test
+pnpm test:packages
 ```
 
-The tests cover metadata validation, handler behavior, queue/retry limits, SQL permissions, deletion, retention boundaries, Viewer account setup, and the synthetic end-to-end path.
+The tests cover metadata validation, handler behavior, queue/retry limits, OTLP JSON/Protobuf/gzip, authentication and ingestion limits, SQL permissions, deletion, retention boundaries, Viewer account setup, and the synthetic end-to-end path. Package verification packs the SDK and adapter, installs the tarballs offline in clean temporary consumers outside the workspace, and checks runtime/TypeScript imports and shipped SQL assets.
 
 ## Open the Grafana demo
 
@@ -34,14 +35,15 @@ pnpm build
 docker compose up -d --wait postgres grafana
 docker compose run --rm grafana-setup
 pnpm demo:migrate
+docker compose up -d --build --wait receiver
 pnpm demo:seed
 ```
 
 Open [MCP analytics in kiosk mode](http://localhost:3100/d/mcp-analytics-overview/mcp-analytics?kiosk=1). Sign in as `viewer` with `GRAFANA_VIEWER_PASSWORD` from `.env` (default `local-demo-viewer`). The page uses Grafana's native dark theme and built-in panels; no additional plugin is required. The Viewer account has this page as its home; the kiosk link hides Grafana navigation while retaining filters and the date picker. Kiosk is a URL setting and can be exited with Esc.
 
-The setup command creates or updates the Viewer account, role, password, and preferences on an existing Grafana volume too. Existing `.env` files can omit the two new Viewer settings to use the defaults. A plain `docker compose up -d` also runs the setup service automatically; the commands above run it in the foreground so setup errors are visible. The admin account remains available for configuration using `GRAFANA_ADMIN_PASSWORD` (the example uses `local-demo-grafana`). The demo defaults are deliberately public local credentials; choose separate credentials and an identity secret for any other installation. PostgreSQL uses localhost port 5439; Grafana uses 3100. Both are configurable in `.env`.
+The setup command creates or updates the Viewer account, role, password, and preferences on an existing Grafana volume too. Existing `.env` files can omit the two new Viewer settings to use the defaults. A plain `docker compose up -d` also runs the receiver and setup service automatically; the commands above run setup in the foreground so errors are visible. The admin account remains available for configuration using `GRAFANA_ADMIN_PASSWORD` (the example uses `local-demo-grafana`). The demo defaults are deliberately public local credentials; choose separate credentials and an identity secret for any other installation. PostgreSQL uses localhost port 5439, Grafana 3100, the analytics receiver 4319, and the synthetic MCP endpoint 4318. These ports are configurable in `.env`.
 
-To apply these defaults to an already running demo, run the two Docker commands above and reopen the kiosk link in a signed-out browser session. This preserves the existing database and Grafana volumes. If the admin password was changed in Grafana, put its current value in `.env` before running setup.
+For an existing demo, add the analytics settings from `.env.example`, rerun migration, start the receiver, and rerun Grafana setup. Reopen the kiosk link in a signed-out browser session. This preserves the existing database and Grafana volumes. If the admin password was changed in Grafana, put its current value in `.env` before running setup.
 
 Start the synthetic server in a second terminal:
 
@@ -57,6 +59,8 @@ pnpm demo:exercise
 
 The page refreshes every 30 seconds. The server supports Streamable HTTP on `http://127.0.0.1:4318/mcp`, including modern `2026-07-28` requests. Its fictional identity headers are a demo convenience, not authentication. It must remain localhost-only. Header and tool input contents are not exported into analytics.
 
+Seeding and live calls send OTLP/HTTP JSON to `ANALYTICS_OTLP_ENDPOINT` with `ANALYTICS_WRITE_KEY`. The receiver validates the project and writes using its internal database credentials. The demo's operator connection is used only by migration and retention commands.
+
 Seeding twice on the same UTC day is idempotent. Seeding on another day adds another explicitly fictional cohort dataset; use a fresh demo volume for a fresh history if needed. Stop services without deleting their data with:
 
 ```sh
@@ -71,7 +75,6 @@ The core package has **no runtime dependencies**. It observes an existing execut
 
 ```ts
 import { createAnalytics } from '@mcp-analytics/sdk';
-import { createPostgresSink } from '@mcp-analytics/postgres';
 
 const analytics = createAnalytics({
   projectId: 'my-product',
@@ -81,7 +84,8 @@ const analytics = createAnalytics({
   identityKeyVersion: 'v1',
   tools: ['search_documents', 'create_report'],
   clients: ['claude', 'chatgpt', 'cursor'],
-  sink: createPostgresSink((sql, values) => applicationPool.query(sql, values)),
+  endpoint: process.env.ANALYTICS_OTLP_ENDPOINT!, // complete URL ending in /v1/logs
+  writeKey: process.env.ANALYTICS_WRITE_KEY!,
 });
 
 const result = await analytics.observeTool('create_report', () => existingHandler(args), {
@@ -99,7 +103,23 @@ analytics.recordMilestone('authorization', {
 await analytics.close({ timeoutMs: 2000 });
 ```
 
-`applicationPool`, `existingHandler`, and verified identity resolution belong to your application. The PostgreSQL adapter takes a query callback and has no required database-driver dependency. See the [SDK contract and defaults](packages/sdk/README.md), [adapter](packages/postgres/src/index.ts), and [synthetic server](examples/demo/src/server.ts).
+`existingHandler` and verified identity resolution belong to your application. The application needs no database driver or database credentials. A custom `sink` callback remains available for advanced integrations and tests. See the [SDK contract and defaults](packages/sdk/README.md), [OTLP profile](packages/sdk/OTLP.md), [receiver](packages/receiver/README.md), and [synthetic server](examples/demo/src/server.ts).
+
+For installation outside this workspace, build and pack the SDK, then install its `.tgz` in the application. The server-side adapter is packed separately and includes SQL/setup assets; see its [installation notes](packages/postgres/README.md). These packages have not been published to npm.
+
+## Optional OpenTelemetry Collector
+
+The direct SDK-to-receiver path needs no Collector. To test an existing-Collector topology with the supplied dedicated pipeline:
+
+```sh
+docker compose --profile collector up -d collector
+ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:seed
+ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:serve
+```
+
+The pinned Collector forwards Protobuf/gzip to the authenticated receiver. Its incoming HTTP port binds only to localhost and has no authentication; secure it separately before exposing it elsewhere. The pipeline preserves metadata and IDs and disables asynchronous exporter queues. See [Collector setup](otel/README.md) for adapting an existing installation and its acknowledgment boundary.
+
+`pnpm test:deployment` builds and starts a separate Compose project with fresh volumes and random localhost ports. It verifies actual Collector forwarding into PostgreSQL, all 44 query scenarios, process restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer provisioning. It removes only its own temporary containers and volumes, preserving the existing demo. Docker access and image downloads are required.
 
 Use a separate analytics schema and writer role. Grafana receives a read-only role limited to approved views. Apply the SQL as a database operator, not through the ordinary writer. Configure the value action in `mcp_analytics.project_settings`; the demo chooses successful `create_report` calls. An asynchronous product can choose application mode and explicitly emit `value_completed`. Definitions are immutable per dataset in this alpha: use a new project/server/environment identity for a changed definition.
 
@@ -124,6 +144,8 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - TypeScript packages build; behavioral tests and real-engine SQL tests run locally.
 - The standalone verifier exercises real MCP requests, SDK export, and all dashboard SQL scenarios.
 - Compose configuration and one-page provisioning assets are structurally checked.
-- Actual Grafana rendering, Docker container startup, and networked service startup have **not** been verified in this environment: the Docker socket is inaccessible and localhost TCP listeners are blocked. The HTTP transport test reports an explicit skip only for these permission errors. Run the Compose demo to verify those deployment-specific pieces.
+- Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets included.
+- An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer/dark-theme provisioning.
+- The standalone Grafana appearance was verified by the user. Automated deployment verification checks APIs and provisioning; it does not visually inspect the page. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
 The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. A public release, license choice, broader SDK/runtime support, and Marketplace packaging remain separate work.

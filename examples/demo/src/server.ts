@@ -6,10 +6,14 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { CLIENTS, DEMO, DEMO_SECRET } from './fixtures.js';
 
-export function createDemo(sink: EventSink, secret = DEMO_SECRET) {
+export type DemoDelivery = EventSink | { endpoint: string; writeKey: string };
+
+export function createDemo(delivery: DemoDelivery, secret = DEMO_SECRET) {
   const analytics = createAnalytics({ ...DEMO, identitySecret: secret,
     tools: ['search_documents', 'create_report'], clients: CLIENTS,
-    sources: ['directory', 'direct'], sink, flushIntervalMs: 250,
+    sources: ['directory', 'direct'],
+    ...(typeof delivery === 'function' ? { sink: delivery } : delivery),
+    flushIntervalMs: 250,
   });
   const handler = createMcpHandler(({ requestInfo }) => {
     // These headers simulate authenticated context ONLY in this localhost demo.
@@ -53,8 +57,8 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export async function serveDemo(sink: EventSink, port = 4318, secret = DEMO_SECRET) {
-  const demo = createDemo(sink, secret);
+export async function serveDemo(delivery: DemoDelivery, port = 4318, secret = DEMO_SECRET) {
+  const demo = createDemo(delivery, secret);
   const server = createServer(async (req, res) => {
     try {
       const host = req.headers.host ?? '';

@@ -1,7 +1,7 @@
 {
   "name": "@mcp-analytics/postgres",
   "version": "0.1.0",
-  "description": "Application-owned PostgreSQL sink for metadata-only MCP analytics",
+  "description": "Server-side PostgreSQL persistence for metadata-only MCP analytics",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -9,11 +9,13 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./schema.sql": "./dist/sql/001-schema.sql",
+    "./demo-roles.sql": "./dist/sql/002-demo-roles.sql"
   },
-  "files": ["dist"],
+  "files": ["dist", "README.md"],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/copy-schema.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs"
   },
