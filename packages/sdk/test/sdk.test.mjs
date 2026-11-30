@@ -386,8 +386,8 @@ test('environment fallbacks: explicit options win and messages name the variable
   await explicit.close();
   assert.equal(batches[1].projectId, 'explicit');
   for (const [settings, message] of [
-    [{ env: {} }, 'projectId is required (set the option or MCP_ANALYTICS_PROJECT_ID)'],
-    [{ env: { ...env, MCP_ANALYTICS_SERVER_ID: '' } }, 'serverId is required (set the option or MCP_ANALYTICS_SERVER_ID)'],
+    [{ env: {} }, 'projectId is required (set the option, or MCP_ANALYTICS_PROJECT_ID)'],
+    [{ env: { ...env, NODE_ENV: 'not a slug', MCP_ANALYTICS_ENVIRONMENT: '' } }, 'NODE_ENV must be 1-64 ASCII letters'],
     [{ env: { ...env, MCP_ANALYTICS_PROJECT_ID: `${canary}@` } }, 'MCP_ANALYTICS_PROJECT_ID must be 1-64 ASCII letters'],
     [{ env: { ...env, MCP_ANALYTICS_IDENTITY_SECRET: canary.slice(0, 8) } }, 'MCP_ANALYTICS_IDENTITY_SECRET must contain at least 32 bytes'],
     [{ env: 'invalid' }, 'env must be an object'],
@@ -509,4 +509,49 @@ test('a flush sends events queued before it; arrivals during a write wait for th
   await analytics.flush();
   assert.deepEqual(sizes, [100, 50, 3]);
   await analytics.close();
+});
+
+test('defaults: server "default", environment from NODE_ENV or "production", and the built-in client families', async () => {
+  const batches = [];
+  const sink = async events => { batches.push(...events); };
+  const labels = ['claude-ai', 'Claude Code', 'openai-mcp', 'Cursor', 'Visual Studio Code', 'windsurf-client',
+    'codex-mcp-client', 'gemini-cli', 'Zed', 'Cline', 'goose', 'some-new-client'];
+  const seen = [];
+  const defaults = createAnalytics({ projectId: 'demo', env: {}, sink, flushIntervalMs: 0, onDiagnostic: d => seen.push(d.code) });
+  for (const label of labels) await defaults.observeTool('search', () => true, { clientApplication: label });
+  await defaults.close();
+  assert.deepEqual(batches.map(event => event.clientApplication),
+    ['claude', 'claude-code', 'chatgpt', 'cursor', 'vscode', 'windsurf', 'codex', 'gemini', 'zed', 'cline', 'goose', 'unknown']);
+  assert.deepEqual([batches[0].serverId, batches[0].environment], ['default', 'production']);
+  await delay(1);
+  assert.equal(seen.filter(code => code === 'unknown_client').length, 1);
+
+  batches.length = 0;
+  const fromNodeEnv = createAnalytics({ projectId: 'demo', env: { NODE_ENV: 'development' }, sink, flushIntervalMs: 0, onDiagnostic: () => {} });
+  await fromNodeEnv.observeTool('search', () => true);
+  await fromNodeEnv.close();
+  assert.equal(batches[0].environment, 'development');
+
+  // An explicit list replaces the defaults but keeps built-in names for families it lists;
+  // explicit aliases override a built-in name.
+  batches.length = 0;
+  const explicit = createAnalytics({ projectId: 'demo', env: {}, sink, flushIntervalMs: 0, onDiagnostic: () => {},
+    clients: ['Claude', 'my-client'], clientAliases: { 'Claude Desktop': 'my-client', 'My Client App': 'my-client' } });
+  for (const label of ['claude-ai', 'Claude Desktop', 'my client app', 'cursor-vscode']) {
+    await explicit.observeTool('search', () => true, { clientApplication: label });
+  }
+  await explicit.close();
+  assert.deepEqual(batches.map(event => event.clientApplication), ['Claude', 'my-client', 'my-client', 'unknown']);
+});
+
+test('a plain string subject is hashed as a user in the project namespace', async () => {
+  const { analytics, events } = setup();
+  await analytics.observeTool('search', () => true, { subject: 'user-1' });
+  analytics.recordMilestone('authorization', async () => ({ subject: 'user-1' }));
+  await analytics.observeTool('search', () => true, { subject: '' });
+  await delay(1);
+  await analytics.close();
+  const expected = hashSubject(secret, 'demo', { issuer: 'demo', id: 'user-1', type: 'user' });
+  assert.deepEqual(events().map(event => [event.subjectHash, event.subjectType]), [[expected, 'user'], [expected, 'user']]);
+  assert.equal(analytics.getStats().dropped, 1, 'an empty ID is invalid context');
 });

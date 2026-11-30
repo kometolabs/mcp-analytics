@@ -9,8 +9,7 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./otlp": { "types": "./dist/otlp-protocol.d.ts", "import": "./dist/otlp-protocol.js" },
-    "./mcp": { "types": "./dist/mcp.d.ts", "import": "./dist/mcp.js" }
+    "./otlp": { "types": "./dist/otlp-protocol.d.ts", "import": "./dist/otlp-protocol.js" }
   },
   "files": ["dist", "README.md", "OTLP.md", "LICENSE", "NOTICE"],
   "engines": { "node": ">=22" },

@@ -9,12 +9,12 @@ const { InMemoryTransport } = createRequire(new URL('../examples/minimal-server/
 
 const SECRET = 'minimal-server-test-secret-at-least-32-bytes';
 
-test('the minimal server records each tool call through the adapter, without note text', async () => {
+test('the minimal server records each tool call through observe(), without note text', async () => {
   const events = [];
   const analytics = createAnalytics({ projectId: 'notes', serverId: 'notes-example', environment: 'test',
-    identitySecret: SECRET, clients: ['claude'], sink: async batch => { events.push(...batch); },
+    identitySecret: SECRET, sink: async batch => { events.push(...batch); },
     flushIntervalMs: 0, env: {} });
-  const server = createNotesServer(analytics, () => ({ issuer: 'notes-example', id: 'user-1' }));
+  const server = createNotesServer({ analytics, user: () => 'user-1' });
   const [client, serverSide] = InMemoryTransport.createLinkedPair();
   const responses = new Map();
   client.onmessage = message => { if ('id' in message) responses.set(message.id, message); };
@@ -32,7 +32,7 @@ test('the minimal server records each tool call through the adapter, without not
   };
   try {
     const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {},
-      clientInfo: { name: 'Claude', version: '1.0' } });
+      clientInfo: { name: 'claude-ai', version: '1.0' } });
     assert.ok(init.result, JSON.stringify(init));
     await client.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     const tools = await request('tools/list', {});
@@ -48,11 +48,11 @@ test('the minimal server records each tool call through the adapter, without not
   }
   assert.deepEqual(events.map(event => [event.toolName, event.outcome]),
     [['add_note', 'ok'], ['find_notes', 'ok'], ['find_notes', 'tool_error']]);
-  const subjectHash = hashSubject(SECRET, 'notes', { issuer: 'notes-example', id: 'user-1' });
+  const subjectHash = hashSubject(SECRET, 'notes', { issuer: 'notes', id: 'user-1' });
   for (const event of events) {
     assert.equal(event.kind, 'tool_call');
     assert.equal(event.subjectHash, subjectHash);
-    assert.equal(event.clientApplication, 'claude', 'the initialize clientInfo name maps through the client allowlist');
+    assert.equal(event.clientApplication, 'claude', 'the initialize clientInfo name maps to its built-in client family');
   }
   assert.ok(!JSON.stringify(events).includes('PRIVATE_'), 'no titles, note text, or queries in analytics');
 });

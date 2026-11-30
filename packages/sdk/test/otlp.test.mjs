@@ -265,8 +265,9 @@ test('base endpoints receive /v1/logs and endpoint/write key fall back to the en
   await analytics.close();
   assert.deepEqual(urls, ['http://localhost:4319/v1/logs']);
   for (const [overrides, message] of [
-    [{ env: {} }, 'endpoint is required unless sink is supplied (set the option or MCP_ANALYTICS_ENDPOINT)'],
-    [{ env: { MCP_ANALYTICS_ENDPOINT: 'http://localhost:4319' } }, 'writeKey is required unless sink is supplied (set the option or MCP_ANALYTICS_WRITE_KEY)'],
+    [{ env: {} }, 'MCP_ANALYTICS_URL is not set (or pass url, or endpoint and writeKey)'],
+    [{ env: { MCP_ANALYTICS_WRITE_KEY: writeKey } }, 'endpoint is required unless sink is supplied (set MCP_ANALYTICS_URL, the option, or MCP_ANALYTICS_ENDPOINT)'],
+    [{ env: { MCP_ANALYTICS_ENDPOINT: 'http://localhost:4319' } }, 'writeKey is required unless sink is supplied (set MCP_ANALYTICS_URL, the option, or MCP_ANALYTICS_WRITE_KEY)'],
     [{ env: { ...env, MCP_ANALYTICS_ENDPOINT: `ftp://${canary}` } }, 'MCP_ANALYTICS_ENDPOINT must be an absolute http or https URL'],
     [{ env: { ...env, MCP_ANALYTICS_WRITE_KEY: `${canary} with spaces` } }, 'MCP_ANALYTICS_WRITE_KEY must be 1-4096 characters'],
   ]) assert.throws(() => createAnalytics({ ...config, endpoint: undefined, writeKey: undefined, ...overrides }), error => {
@@ -274,4 +275,51 @@ test('base endpoints receive /v1/logs and endpoint/write key fall back to the en
     assert.ok(!error.message.includes(canary));
     return true;
   });
+});
+
+test('a connection string supplies endpoint, write key, and project; credentials never reach the URL', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (input, init) => { requests.push({ url: String(input), init }); return ack(); });
+  const base = { serverId: 'test-server', environment: 'test', identitySecret: secret, flushIntervalMs: 0 };
+  for (const [url, expected] of [
+    [`http://${writeKey}@localhost:4319/demo`, 'http://localhost:4319/v1/logs'],
+    [`https://${writeKey}@analytics.test/base/path/demo/`, 'https://analytics.test/base/path/v1/logs'],
+    [`https://${encodeURIComponent('key+with/slash=')}@analytics.test:8443/demo`, 'https://analytics.test:8443/v1/logs'],
+  ]) {
+    requests.length = 0;
+    const analytics = createAnalytics({ ...base, env: { MCP_ANALYTICS_URL: url } });
+    await analytics.observeTool('search', () => true);
+    await analytics.close();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, expected);
+    assert.equal(decodeOtlpJson(JSON.parse(requests[0].init.body))[0].projectId, 'demo');
+  }
+  assert.equal(requests[0].init.headers.Authorization, 'Bearer key+with/slash=');
+
+  // Explicit options win over the connection string, which wins over the separate variables.
+  requests.length = 0;
+  const env = { MCP_ANALYTICS_URL: `http://${writeKey}@localhost:4319/demo`, MCP_ANALYTICS_PROJECT_ID: 'ignored',
+    MCP_ANALYTICS_ENDPOINT: 'http://ignored.test', MCP_ANALYTICS_WRITE_KEY: 'ignored' };
+  const explicit = createAnalytics({ ...base, env, projectId: 'explicit', writeKey: 'explicit-key' });
+  await explicit.observeTool('search', () => true);
+  await explicit.close();
+  assert.equal(requests[0].url, 'http://localhost:4319/v1/logs');
+  assert.equal(requests[0].init.headers.Authorization, 'Bearer explicit-key');
+  assert.equal(decodeOtlpJson(JSON.parse(requests[0].init.body))[0].projectId, 'explicit');
+
+  const rule = 'must look like https://<write-key>@<host>[:port][/base-path]/<project-id>';
+  for (const [url, message] of [
+    [`https://analytics.test/${canary}`, `MCP_ANALYTICS_URL ${rule}`],
+    [`https://key:${canary}@analytics.test/demo`, `MCP_ANALYTICS_URL ${rule}`],
+    [`https://key@analytics.test/demo?token=${canary}`, `MCP_ANALYTICS_URL ${rule}`],
+    ['https://key@analytics.test/', `MCP_ANALYTICS_URL ${rule}`],
+    [`ftp://key@analytics.test/${canary}`, `MCP_ANALYTICS_URL ${rule}`],
+    [`https://key@analytics.test/${canary}@`, 'MCP_ANALYTICS_URL project ID must be 1-64 ASCII letters'],
+    [`https://${canary}%20space@analytics.test/demo`, 'MCP_ANALYTICS_URL write key must be 1-4096 characters'],
+  ]) assert.throws(() => createAnalytics({ ...base, env: { MCP_ANALYTICS_URL: url } }), error => {
+    assert.ok(error.message.startsWith(`Invalid analytics configuration: ${message}`), error.message);
+    assert.ok(!error.message.includes(canary));
+    return true;
+  });
+  assert.throws(() => createAnalytics({ ...base, url: `https://${canary}`, sink: async () => {} }), /sink cannot be combined with url/);
 });

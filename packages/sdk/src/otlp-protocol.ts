@@ -1,4 +1,4 @@
-import type { AnalyticsEvent } from './index.js';
+import type { AnalyticsEvent } from './analytics.js';
 
 // A deliberately narrow OTLP Logs profile. Resource/scope metadata and trace
 // context are transport metadata, never analytics fields. Protocol definitions:

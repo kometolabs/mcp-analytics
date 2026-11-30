@@ -79,35 +79,28 @@ If Grafana is already installed, use the [Grafana setup guide](grafana/README.md
 
 The core package has **no runtime dependencies**. It observes an existing execution boundary; it does not require tool-schema changes or replacement transports. Build the workspace packages before importing them. The packages are local alpha packages, not published npm artifacts.
 
-For an MCP TypeScript SDK v2 server, wrap `registerTool` once:
+For an MCP TypeScript SDK server (v1 or v2), add one line; tool registrations stay unchanged:
 
 ```ts
-import { createAnalytics } from '@kometolabs/mcp-analytics';
-import { observeTools } from '@kometolabs/mcp-analytics/mcp';
+import { observe } from '@kometolabs/mcp-analytics';
 
-// Reads MCP_ANALYTICS_PROJECT_ID, MCP_ANALYTICS_SERVER_ID, MCP_ANALYTICS_ENVIRONMENT,
-// MCP_ANALYTICS_ENDPOINT (receiver base URL), MCP_ANALYTICS_WRITE_KEY, and
-// MCP_ANALYTICS_IDENTITY_SECRET (customer-held, >=32 bytes).
-const analytics = createAnalytics({ clients: ['claude', 'chatgpt', 'cursor'] });
-const register = observeTools(server, analytics, {
-  subject: (ctx) => verifiedSubjectFrom(ctx.http?.authInfo), // may be async
+// Reads MCP_ANALYTICS_URL=https://<write-key>@<host>/<project-id> and, for user
+// metrics, MCP_ANALYTICS_IDENTITY_SECRET (customer-held, >=32 bytes). Missing
+// configuration disables analytics with one stderr line; it never throws.
+const server = observe(new McpServer({ name: 'notes', version: '1.0.0' }), {
+  user: (ctx) => ctx.http?.authInfo?.extra?.sub, // verified claims only; may be async
 });
-register('create_report', config, handler);
+server.registerTool('create_report', config, handler);
 ```
 
 Other execution boundaries call the core API directly; options can also be passed explicitly:
 
 ```ts
+// Reads the same MCP_ANALYTICS_* variables; explicit options win. Unlike
+// observe(), createAnalytics throws on invalid configuration.
 const analytics = createAnalytics({
-  projectId: 'my-product',
   serverId: 'public-mcp',
-  environment: 'production',
-  identitySecret: process.env.MCP_ANALYTICS_IDENTITY_SECRET, // customer-held, >=32 bytes
-  identityKeyVersion: 'v1',
   tools: ['search_documents', 'create_report'],
-  clients: ['claude', 'chatgpt', 'cursor'],
-  endpoint: process.env.MCP_ANALYTICS_ENDPOINT, // base URL; /v1/logs is appended
-  writeKey: process.env.MCP_ANALYTICS_WRITE_KEY,
 });
 
 const result = await analytics.observeTool('create_report', () => existingHandler(args), {

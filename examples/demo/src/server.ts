@@ -1,8 +1,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createAnalytics, type EventSink } from '@kometolabs/mcp-analytics';
-import { observeTools } from '@kometolabs/mcp-analytics/mcp';
+import { createAnalytics, observe, type EventSink } from '@kometolabs/mcp-analytics';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { CLIENTS, DEMO, DEMO_SECRET } from './fixtures.js';
@@ -10,7 +9,8 @@ import { CLIENTS, DEMO, DEMO_SECRET } from './fixtures.js';
 export type DemoDelivery = EventSink | { endpoint: string; writeKey: string };
 
 export function createDemo(delivery: DemoDelivery, secret = DEMO_SECRET) {
-  // The MCP adapter adds each registered tool to the allowlist.
+  // observe() adds each registered tool to the allowlist. The demo owns its
+  // instance so it can choose the sink and close it with the HTTP server.
   const analytics = createAnalytics({ ...DEMO, identitySecret: secret, clients: CLIENTS,
     sources: ['directory', 'direct'],
     ...(typeof delivery === 'function' ? { sink: delivery } : delivery),
@@ -20,20 +20,20 @@ export function createDemo(delivery: DemoDelivery, secret = DEMO_SECRET) {
     // These headers simulate authenticated context ONLY in this localhost demo.
     const subject = requestInfo?.headers.get('x-demo-subject') ?? 'live-demo-user';
     const client = requestInfo?.headers.get('x-demo-client') ?? undefined;
-    const server = new McpServer({ name: 'synthetic-mcp', version: '0.1.0' });
-    const register = observeTools(server, analytics, {
-      subject: () => ({ issuer: 'synthetic-demo', id: subject }),
+    const server = observe(new McpServer({ name: 'synthetic-mcp', version: '0.1.0' }), {
+      analytics,
+      user: () => ({ issuer: 'synthetic-demo', id: subject }),
       // Without the demo header, the client's self-reported clientInfo name is used.
       context: () => ({ sourceTag: 'direct', ...(client ? { clientApplication: client } : {}) }),
     });
-    register('search_documents', {
+    server.registerTool('search_documents', {
       description: 'Search fictional documents in the synthetic analytics demo.',
       inputSchema: z.object({ query: z.string().max(500) }),
     }, async ({ query }) => {
       await delay(12);
       return { content: [{ type: 'text' as const, text: `Fictional result for: ${query}` }] };
     });
-    register('create_report', {
+    server.registerTool('create_report', {
       description: 'Create a fictional report. All results are synthetic.',
       inputSchema: z.object({ title: z.string().max(500), simulate: z.enum(['ok', 'tool_error', 'exception']).default('ok') }),
     }, async ({ title, simulate }) => {

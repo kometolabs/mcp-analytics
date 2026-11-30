@@ -1,19 +1,17 @@
-import type { Analytics, Subject } from '@kometolabs/mcp-analytics';
-import { observeTools } from '@kometolabs/mcp-analytics/mcp';
+import { observe, type ObserveOptions } from '@kometolabs/mcp-analytics';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
 /**
- * A small notes server. Registering tools through observeTools is the only
- * analytics code: each call records its tool, outcome, duration, client, and
- * hashed user, never the note text.
+ * A small notes server. `observe()` is the only analytics code: each call
+ * records its tool, outcome, duration, client, and hashed user, never the note
+ * text. The tool registrations are ordinary MCP SDK code.
  */
-export function createNotesServer(analytics: Analytics, user: () => Subject | undefined) {
-  const server = new McpServer({ name: 'notes', version: '0.1.0' });
-  const register = observeTools(server, analytics, { subject: user });
+export function createNotesServer(analytics: ObserveOptions = {}) {
+  const server = observe(new McpServer({ name: 'notes', version: '0.1.0' }), analytics);
   const notes = new Map<string, string>();
 
-  register('add_note', {
+  server.registerTool('add_note', {
     description: 'Save a note under a title, replacing any note with the same title.',
     inputSchema: z.object({ title: z.string().min(1).max(200), text: z.string().max(10_000) }),
   }, async ({ title, text }) => {
@@ -21,7 +19,7 @@ export function createNotesServer(analytics: Analytics, user: () => Subject | un
     return { content: [{ type: 'text' as const, text: `Saved "${title}".` }] };
   });
 
-  register('find_notes', {
+  server.registerTool('find_notes', {
     description: 'List the titles of notes that contain the given words.',
     inputSchema: z.object({ query: z.string().min(1).max(200) }),
   }, async ({ query }) => {

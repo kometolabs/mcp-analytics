@@ -24,48 +24,50 @@ function run(command, args, cwd) {
 
 const sdkConsumer = `
 import assert from 'node:assert/strict';
-import { createAnalytics, type AnalyticsConfig } from '@kometolabs/mcp-analytics';
+import { closeAnalytics, observe, type AnalyticsConfig } from '@kometolabs/mcp-analytics';
 import { decodeOtlpJson } from '@kometolabs/mcp-analytics/otlp';
-import { observeTools } from '@kometolabs/mcp-analytics/mcp';
 
 const bodies: string[] = [];
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
+  // The connection string's key travels only in the Authorization header.
   assert.equal(String(input), 'http://receiver.example/v1/logs');
   assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer consumer-test-write-key');
   assert.equal(init?.redirect, 'manual');
   bodies.push(String(init?.body));
   return Response.json({});
 };
-const config: AnalyticsConfig = {
-  projectId: 'consumer', serverId: 'public-mcp', environment: 'test',
-  identitySecret: 'consumer-held-secret-at-least-32-bytes',
-  clients: ['claude'], flushIntervalMs: 0, env: {},
-  // A base URL receives the standard /v1/logs path.
-  endpoint: 'http://receiver.example', writeKey: 'consumer-test-write-key',
+// The advanced createAnalytics configuration type stays exported.
+const advanced: AnalyticsConfig = { url: 'https://key@receiver.example/consumer', serverId: 'public-mcp' };
+assert.equal(advanced.serverId, 'public-mcp');
+const env = {
+  MCP_ANALYTICS_URL: 'http://consumer-test-write-key@receiver.example/consumer',
+  MCP_ANALYTICS_IDENTITY_SECRET: 'consumer-held-secret-at-least-32-bytes',
 };
-const analytics = createAnalytics(config);
 try {
   const result = { content: [{ type: 'text', text: 'PRIVATE_CONSUMER_RESULT' }] };
-  // A structural stand-in for McpServer: the adapter has no MCP SDK dependency.
+  // A structural stand-in for McpServer: observe() has no MCP SDK dependency.
   const callbacks = new Map<string, (ctx: unknown) => unknown>();
-  const server = { registerTool(name: string, _config: { description: string }, callback: (ctx: unknown) => unknown) {
+  const server = observe({ registerTool(name: string, _config: { description: string }, callback: (ctx: unknown) => unknown) {
     callbacks.set(name, callback); return name;
-  } };
-  const register = observeTools(server, analytics, { subject: () => ({ issuer: 'test-auth', id: 'PRIVATE_CONSUMER_ID' }) });
-  assert.equal(register('search', { description: 'Consumer search' }, () => result), 'search');
+  } }, { env, flushIntervalMs: 0, user: () => 'PRIVATE_CONSUMER_ID' });
+  assert.equal(server.registerTool('search', { description: 'Consumer search' }, () => result), 'search');
+  // The documented one-liners type-check against the exported context type.
+  const typed = { registerTool: (_name: string, _config: object, _callback: () => unknown) => undefined };
+  observe(typed, { env: {}, user: (ctx) => ctx.http?.authInfo?.extra?.sub });
+  observe(typed, { env: {}, user: (extra) => extra.authInfo?.extra?.sub });
   assert.equal(await callbacks.get('search')!({
-    mcpReq: { envelope: { 'io.modelcontextprotocol/clientInfo': { name: 'Claude', version: '1' } } },
+    mcpReq: { envelope: { 'io.modelcontextprotocol/clientInfo': { name: 'claude-ai', version: '1' } } },
   }), result);
-  await analytics.close();
-  assert.equal(analytics.getStats().sent, 1);
+  await closeAnalytics();
   assert.equal(bodies.length, 1);
   assert.ok(!bodies[0]!.includes('PRIVATE_CONSUMER_'));
-  const events = decodeOtlpJson(JSON.parse(bodies[0]!));
+  const events = decodeOtlpJson(JSON.parse(bodies[0]!)) as { kind: string; projectId: string; clientApplication: string; subjectHash?: string }[];
   assert.equal(events.length, 1);
-  assert.equal((events[0] as { kind: string }).kind, 'tool_call');
+  assert.deepEqual([events[0]!.kind, events[0]!.projectId, events[0]!.clientApplication], ['tool_call', 'consumer', 'claude']);
+  assert.match(events[0]!.subjectHash ?? '', /^[a-f0-9]{64}$/);
 } finally {
-  await analytics.close();
+  await closeAnalytics();
   globalThis.fetch = originalFetch;
 }
 `;

@@ -1,5 +1,5 @@
 import { encodeOtlpJson } from './otlp-protocol.js';
-import type { AnalyticsEvent, EventSink } from './index.js';
+import type { AnalyticsEvent, EventSink } from './analytics.js';
 
 export interface OtlpSinkOptions {
   /** OTLP logs URL, or a base URL to which /v1/logs is appended. */

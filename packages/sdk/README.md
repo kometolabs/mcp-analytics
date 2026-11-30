@@ -1,50 +1,68 @@
 # MCP Analytics SDK
 
-A small Node.js/TypeScript SDK for metadata-only MCP analytics. It has no runtime dependencies and sends OTLP/HTTP logs to your self-hosted analytics receiver. Configure the receiver endpoint and its write key; the application needs no database driver or database credentials. It does not proxy MCP traffic, change tool schemas, or collect arguments, results, prompts, raw identities, credentials, or error messages.
+A small Node.js/TypeScript SDK for metadata-only MCP analytics. It has no runtime dependencies and sends OTLP/HTTP logs to your self-hosted analytics receiver. One connection string configures it; the application needs no database driver or database credentials. It does not proxy MCP traffic, change tool schemas, or collect arguments, results, prompts, raw identities, credentials, or error messages.
 
 ## MCP servers
 
-For servers built on the MCP TypeScript SDK v2, the `/mcp` subpath wraps `registerTool`. It has no dependency on the MCP SDK and does not patch the server:
-
 ```ts
-import { createAnalytics } from '@kometolabs/mcp-analytics';
-import { observeTools } from '@kometolabs/mcp-analytics/mcp';
+import { observe } from '@kometolabs/mcp-analytics';
 
-// Reads MCP_ANALYTICS_PROJECT_ID, _SERVER_ID, _ENVIRONMENT, _ENDPOINT,
-// _WRITE_KEY, and _IDENTITY_SECRET; explicit options win.
-const analytics = createAnalytics({ clients: ['claude', 'chatgpt', 'cursor'] });
-
-const register = observeTools(server, analytics, {
-  // Verified claims only, never a token. May be async.
-  subject: (ctx) => verifiedSubjectFrom(ctx.http?.authInfo),
-});
-register('create_report', config, handler); // instead of server.registerTool(...)
+const server = observe(new McpServer({ name: 'notes', version: '1.0.0' }));
+server.registerTool('add_note', config, handler); // existing code, unchanged
 ```
 
-Each registered tool name is written once and added to the tool allowlist (`analytics.allowTools`); it is a static code name, not client input. The client label comes from the request's `io.modelcontextprotocol/clientInfo` metadata (MCP 2026-07-28), or from the initialize handshake on older connections. It is self-reported and still passes through the `clients` allowlist. An optional `context: (ctx) => ({ sourceTag, ... })` supplies or overrides other safe fields. Callbacks with and without an input schema are supported. `verifiedSubjectFrom` belongs to your application. A complete small stdio server is in the repository's [`examples/minimal-server`](../../examples/minimal-server/README.md).
+```sh
+MCP_ANALYTICS_URL=https://<write-key>@analytics.example.com/<project-id>
+MCP_ANALYTICS_IDENTITY_SECRET=<at least 32 bytes>   # optional: enables user metrics
+```
+
+`observe(server, options?)` works with the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`) and v1 (`@modelcontextprotocol/sdk`). It patches `registerTool` (and v1's `tool()`) on that server instance only, never the class, and returns the same server. It adds nothing to tool schemas and registers no tools. Call it before registering tools; tools registered earlier are not recorded, and a one-time stderr line says so. Renames and callback replacements through the returned tool handle's `update()` are followed.
+
+Each registered tool name is written once and added to the tool allowlist; it is a static code name, not client input. A name outside the alias rule is still observed and recorded as `__unknown_tool__`. The client label comes from the request's `io.modelcontextprotocol/clientInfo` metadata (MCP 2026-07-28), or from the initialize handshake on older connections. It is self-reported and passes through the client allowlist.
+
+**Users.** `user: (ctx) => ...` returns a plain user ID (namespaced by the project) or a full `Subject`, sync or async. Use verified claims only, never a token:
+
+```ts
+observe(server, { user: (ctx) => ctx.http?.authInfo?.extra?.sub });   // SDK v2
+observe(server, { user: (extra) => extra.authInfo?.extra?.sub });     // SDK v1
+```
+
+When an identity secret is configured and `user` is not given, the verified `authInfo.extra.sub` is used automatically, namespaced by `authInfo.extra.iss` when present. `authInfo` exists only after the MCP SDK verified a bearer token. `user: false` turns this off. Without a secret, no user is recorded and nothing warns.
+
+**Other options.** `context: (ctx) => ({ sourceTag, ... })` supplies or overrides other safe fields. Any `createAnalytics` option (below) can be passed too. `analytics: createAnalytics(...)` records through your own instance instead of the shared one.
+
+**Never throws.** Missing or invalid configuration disables analytics: the server is returned unpatched and one stderr line names the field, never its value, for example `MCP analytics disabled: MCP_ANALYTICS_URL is not set`. Each distinct line is printed once per process. `strict: true` or `MCP_ANALYTICS_STRICT=1` (for CI) throws instead.
+
+**Per-request servers.** `observe()` reuses one process-wide instance for the same configuration, so servers created per request (for example by `createMcpHandler`) share one queue and keep batching. Pass function options, such as `onDiagnostic`, as the same function every time.
+
+**Shutdown.** With a single server, closing it flushes queued events. Per-request servers rely on the one-second flush. When the event loop drains (for example when a stdio client closes stdin), every instance `observe()` created is closed, bounded by `flushTimeoutMs`. No signal handlers are installed: in a server that exits on a signal, call `await closeAnalytics()` before exiting.
+
+**See it working.** `MCP_ANALYTICS_DEBUG=1` (or `debug: true`) prints one stderr line per recorded event and delivery result, never values:
+
+```text
+mcp-analytics: tool_call add_note ok 3.2 ms client=claude user=4be1a8c09d2f
+mcp-analytics: sent 1 event
+```
+
+A complete small stdio server is in the repository's [`examples/minimal-server`](../../examples/minimal-server/README.md).
 
 ## Other execution boundaries
 
 ```ts
 import { createAnalytics } from '@kometolabs/mcp-analytics';
 
+// Reads MCP_ANALYTICS_URL and the other MCP_ANALYTICS_* variables; explicit
+// options win. Unlike observe(), createAnalytics throws on invalid configuration.
 const analytics = createAnalytics({
-  projectId: 'demo',
   serverId: 'demo-server',
-  environment: 'demo',
-  identitySecret: process.env.MCP_ANALYTICS_IDENTITY_SECRET,
   tools: ['search', 'create_report'],
-  clients: ['claude', 'chatgpt'],
-  clientAliases: { 'claude-ai': 'claude' },
   sources: ['directory'],
-  endpoint: process.env.MCP_ANALYTICS_ENDPOINT, // base URL; /v1/logs is appended
-  writeKey: process.env.MCP_ANALYTICS_WRITE_KEY,
 });
 
 // Add this at an existing tool dispatcher or execution boundary.
 const result = await analytics.observeTool('search', () => handleSearch(input), {
   subject: { issuer: 'my-auth-provider', tenant: 'workspace', id: authenticatedUser.id },
-  clientApplication: 'claude',
+  clientApplication: 'claude-ai', // a reported name; recorded as `claude`
 });
 
 // Optional application milestones use the same identity mapping.
@@ -59,21 +77,46 @@ await analytics.close({ timeoutMs: 5000 });
 
 The example references the host application's `handleSearch`, `input`, and `authenticatedUser`; the SDK does not supply or inspect those application objects. Pass only the displayed safe context, not the request or authentication token.
 
-Context can also be a function, sync or async: `observeTool('search', handler, async () => ({ subject: await lookUpSubject() }))`. It is resolved while the handler runs, and the tool result never waits for it. Synchronous fields are copied when the call starts. A resolver that throws, rejects, or returns invalid data drops only that event (`invalid_context`); one that never settles produces no event. `occurredAt` is always the call start.
+`subject` may also be a plain user ID string, hashed in the project's namespace as `{ issuer: <project>, id, type: 'user' }`. Context can also be a function, sync or async: `observeTool('search', handler, async () => ({ subject: await lookUpSubject() }))`. It is resolved while the handler runs, and the tool result never waits for it. Synchronous fields are copied when the call starts. A resolver that throws, rejects, or returns invalid data drops only that event (`invalid_context`); one that never settles produces no event. `occurredAt` is always the call start.
 
 ## Configuration
 
-Options fall back to environment variables: `MCP_ANALYTICS_PROJECT_ID`, `MCP_ANALYTICS_SERVER_ID`, `MCP_ANALYTICS_ENVIRONMENT`, `MCP_ANALYTICS_ENDPOINT`, `MCP_ANALYTICS_WRITE_KEY`, and `MCP_ANALYTICS_IDENTITY_SECRET`. Explicit options win, and an empty variable counts as unset. The `env` option replaces `process.env` for these lookups, mainly in tests. With a custom `sink`, the endpoint and write-key variables are ignored.
+One connection string configures delivery: `MCP_ANALYTICS_URL=https://<write-key>@<host>[:port][/base-path]/<project-id>` (or the `url` option). The SDK derives the OTLP endpoint (`<origin><base-path>/v1/logs`), the write key, and the project from it, and removes the credentials before any request: the key travels only in the `Authorization` header. A key containing `/` must be percent-encoded (`%2F`). The receiver still checks both the key and the project.
+
+| Setting | Source, first match wins | Default |
+|---|---|---|
+| endpoint, write key, project | `endpoint` / `writeKey` / `projectId` option, connection string, `MCP_ANALYTICS_ENDPOINT` / `_WRITE_KEY` / `_PROJECT_ID` | required |
+| `serverId` | option, `MCP_ANALYTICS_SERVER_ID` | `default` (set it when a project has several servers) |
+| `environment` | option, `MCP_ANALYTICS_ENVIRONMENT`, `NODE_ENV` | `production` |
+| `identitySecret` | option, `MCP_ANALYTICS_IDENTITY_SECRET` | none: no user metrics |
+| `clients` | option | the built-in families below |
+| `debug` | option, `MCP_ANALYTICS_DEBUG` | off |
+
+An empty variable counts as unset. The `env` option replaces `process.env` for these lookups, mainly in tests. With a custom `sink`, the connection string, endpoint, and write-key variables are ignored.
 
 `endpoint` may be the receiver's base URL; `/v1/logs` is appended unless the path already ends with it. `createOtlpSink` applies the same rule.
 
-Invalid configuration throws `Invalid analytics configuration: <field> <rule>` (or `Invalid OTLP configuration: ...`) naming only the first failing field and rule, never its value. List entries are named by index (`clients[1] ...`). When a value came from an environment variable, the message names the variable.
+Invalid configuration makes `createAnalytics` throw `Invalid analytics configuration: <field> <rule>` (or `Invalid OTLP configuration: ...`) naming only the first failing field and rule, never its value. List entries are named by index (`clients[1] ...`). When a value came from an environment variable, the message names the variable. `observe()` prints the same text instead of throwing.
 
-`identitySecret` and `tools` are optional. Without a secret, events omit subject and operation hashes, so they count in usage totals but not in user metrics, and `identity_unavailable` is reported. Without `tools`, every tool name is recorded as `__unknown_tool__` with an `unknown_tool` diagnostic, unless the MCP adapter or `allowTools` adds it.
+`identitySecret` and `tools` are optional. Without a secret, events omit subject and operation hashes, so they count in usage totals but not in user metrics; `identity_unavailable` is reported only when a subject or operation ID was supplied. Without `tools`, every tool name is recorded as `__unknown_tool__` with an `unknown_tool` diagnostic, unless `observe()` or `allowTools` adds it.
 
-Client labels match `clients` ignoring case. `clientAliases` maps other observed names (keys matched ignoring case) to configured clients; an alias that names an unconfigured client, or conflicts with another entry, is a configuration error. Labels that still do not match, or are longer than 256 characters, become `unknown` with an `unknown_client` diagnostic. An explicit `unknown` raises none. There is no built-in vendor name table: exact client names are not verified, so check what your clients send (for example with a temporary `onDiagnostic` in development) before configuring aliases.
+**Clients.** By default the SDK records these families (exported as `DEFAULT_CLIENTS`) and maps the names their applications report, ignoring case:
 
-For this local alpha, build and pack the SDK with `pnpm --filter @kometolabs/mcp-analytics pack --pack-destination ./artifacts`, then install the resulting `.tgz` in your application. The package has not been published to npm. `pnpm test:packages` verifies clean runtime and TypeScript consumers using the actual SDK and adapter tarballs.
+| Label | Also matches |
+|---|---|
+| `claude` | `claude-ai` (Claude Desktop), `Anthropic/ClaudeAI`, `Claude Desktop`, `claude.ai` |
+| `claude-code` | `Claude Code` |
+| `chatgpt` | `openai-mcp` |
+| `cursor` | `cursor-vscode` |
+| `vscode` | `Visual Studio Code`, `Visual Studio Code - Insiders`, `github-copilot-developer` |
+| `windsurf` | `windsurf-client` |
+| `codex` | `codex-mcp-client` |
+| `gemini` | `gemini-cli`, `gemini-cli-mcp-client` |
+| `zed`, `cline`, `goose` | their own names |
+
+The reported names come from observed traffic collected by the community MCP client registry. They are self-reported and unverified, and clients can change them. Everything else is recorded as `unknown` with an `unknown_client` diagnostic, so arbitrary names never enter telemetry. An explicit `clients` list replaces the defaults but keeps the reported names of any built-in family it lists; `clientAliases` maps further names (keys matched ignoring case) to configured clients and may override a built-in name. An alias that names an unconfigured client, or conflicts with another explicit entry, is a configuration error. Labels longer than 256 characters become `unknown`. An explicit `unknown` raises no diagnostic. `MCP_ANALYTICS_DEBUG=1` shows the label each call received.
+
+For this local alpha, build and pack the SDK with `pnpm --filter @kometolabs/mcp-analytics pack --pack-destination ./artifacts`, then install the resulting `.tgz` in your application. The package has not been published to npm. `pnpm test:packages` verifies clean runtime and TypeScript consumers using the actual SDK tarball.
 
 `observeTool` preserves the handler's returned value or thrown value. It records `isError: true` as a tool error, and `resultType: 'input_required'` as an intermediate outcome. It sees the chosen execution boundary only; it cannot infer client timeouts, full conversations, OAuth grants, or business completion from a successful tool call.
 
@@ -149,4 +192,4 @@ Call `close` after the application's in-flight tools finish. Node serverless run
 
 Tests and existing storage integrations can supply `sink: async (events) => { ... }` instead of `endpoint` and `writeKey`. These configurations are mutually exclusive. Persist the whole validated batch atomically, resolve only after commit, and deduplicate on `(projectId, eventId)`. A custom sink rejection uses the bounded retry policy; it must not log original application data or credentials.
 
-`createOtlpSink({ endpoint, writeKey, timeoutMs?, fetch? })` exposes validated OTLP delivery as an explicit sink. The `/otlp` subpath exports the profile codecs for server-side ingestion and interoperability checks; applications normally need only `createAnalytics`.
+`createOtlpSink({ endpoint, writeKey, timeoutMs?, fetch? })` exposes validated OTLP delivery as an explicit sink. The `/otlp` subpath exports the profile codecs for server-side ingestion and interoperability checks; applications normally need only `observe` or `createAnalytics`.
