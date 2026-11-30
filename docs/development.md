@@ -115,6 +115,11 @@ exposing it. See [Collector setup](../otel/README.md).
 The [implementation plan](mcp-analytics-standalone-plan.md) records the scope,
 validation history, and the deferred production integration.
 
+## Releasing
+
+See [releasing](releasing.md): CI runs on every push and pull request, and a
+`v*` tag publishes both npm packages with provenance and the multi-arch image.
+
 ## Before npm publication
 
 Build and pack the packages, then install the tarballs:
