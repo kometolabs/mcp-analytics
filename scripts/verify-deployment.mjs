@@ -57,11 +57,11 @@ function address(service, port) {
   return published;
 }
 
-async function ready(url, attempts = 40) {
+async function ready(url, attempts = 40, accept = response => response.ok) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
-      if (response.ok) return;
+      if (accept(response)) return;
     } catch { /* Services may still be starting or reconnecting. */ }
     await delay(250);
   }
@@ -89,6 +89,11 @@ try {
   let endpoint = `http://${address('receiver', 4318)}`;
   let collector = `http://${address('collector', 4318)}/v1/logs`;
   await ready(`${endpoint}/health`);
+  // The Collector has no health check, and Docker publishes its port before it
+  // listens. Any HTTP answer (GET gets 405) means its receiver has started, which
+  // the Collector does only after its exporter.
+  const listening = () => true;
+  await ready(collector, 40, listening);
   const fixtures = createFixtures();
   const direct = createOtlpSink({ endpoint: `${endpoint}/v1/logs`, writeKey: env.ANALYTICS_WRITE_KEY });
   let forward = createOtlpSink({ endpoint: collector, writeKey: env.ANALYTICS_WRITE_KEY, timeoutMs: 15_000 });
@@ -138,6 +143,7 @@ try {
   collector = `http://${address('collector', 4318)}/v1/logs`;
   forward = createOtlpSink({ endpoint: collector, writeKey: env.ANALYTICS_WRITE_KEY, timeoutMs: 15_000 });
   await ready(`${endpoint}/health`);
+  await ready(collector, 40, listening);
   await forward(fixtures.slice(0, 100));
   assert.equal(await count(), beforeRestart, 'committed data and duplicate suppression survive process restarts');
   // Exercise actual host-app process termination on both sides of the SDK's

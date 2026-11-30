@@ -176,6 +176,28 @@
             "value": "first_observed"
           }
         ]
+      },
+      {
+        "name": "heading",
+        "label": "Heading",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "mcp-analytics-postgres"
+        },
+        "query": "WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)\nSELECT concat_ws(' · ', 'MCP analytics',\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE project_id IN (${project:sqlstring})) < COUNT(*)\n    THEN string_agg(project_id, ' + ' ORDER BY project_id) FILTER (WHERE project_id IN (${project:sqlstring})) END\n  FROM (SELECT DISTINCT project_id FROM datasets) choices),\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE server_id IN (${server:sqlstring})) < COUNT(*)\n    THEN string_agg(server_id, ' + ' ORDER BY server_id) FILTER (WHERE server_id IN (${server:sqlstring})) END\n  FROM (SELECT DISTINCT server_id FROM datasets WHERE project_id IN (${project:sqlstring})) choices)) AS heading",
+        "definition": "WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)\nSELECT concat_ws(' · ', 'MCP analytics',\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE project_id IN (${project:sqlstring})) < COUNT(*)\n    THEN string_agg(project_id, ' + ' ORDER BY project_id) FILTER (WHERE project_id IN (${project:sqlstring})) END\n  FROM (SELECT DISTINCT project_id FROM datasets) choices),\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE server_id IN (${server:sqlstring})) < COUNT(*)\n    THEN string_agg(server_id, ' + ' ORDER BY server_id) FILTER (WHERE server_id IN (${server:sqlstring})) END\n  FROM (SELECT DISTINCT server_id FROM datasets WHERE project_id IN (${project:sqlstring})) choices)) AS heading",
+        "refresh": 1,
+        "sort": 0,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "skipUrlSync": true,
+        "options": [],
+        "current": {
+          "text": "MCP analytics",
+          "value": "MCP analytics"
+        }
       }
     ]
   },
@@ -217,7 +239,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "## MCP analytics · ${project:text} · ${server:text} · Synthetic demo"
+        "content": "## ${heading} · Synthetic demo"
       },
       "targets": []
     },
@@ -254,7 +276,7 @@
               }
             ]
           },
-          "unit": "short",
+          "unit": "locale",
           "decimals": 0
         },
         "overrides": []
@@ -321,7 +343,7 @@
               }
             ]
           },
-          "unit": "short",
+          "unit": "locale",
           "decimals": 0
         },
         "overrides": []
@@ -455,8 +477,7 @@
               }
             ]
           },
-          "unit": "ms",
-          "decimals": 0
+          "unit": "ms"
         },
         "overrides": []
       },
@@ -522,7 +543,7 @@
               }
             ]
           },
-          "unit": "short",
+          "unit": "locale",
           "decimals": 0,
           "custom": {
             "drawStyle": "line",
@@ -636,6 +657,7 @@
               }
             ]
           },
+          "unit": "locale",
           "decimals": 0
         },
         "overrides": [
@@ -667,7 +689,7 @@
               },
               {
                 "id": "decimals",
-                "value": 0
+                "value": null
               }
             ]
           }
@@ -728,6 +750,7 @@
               }
             ]
           },
+          "unit": "locale",
           "decimals": 0
         },
         "overrides": [
@@ -759,7 +782,7 @@
               },
               {
                 "id": "decimals",
-                "value": 0
+                "value": null
               }
             ]
           }
@@ -820,7 +843,7 @@
               }
             ]
           },
-          "unit": "short",
+          "unit": "locale",
           "decimals": 0,
           "min": 0
         },
@@ -956,7 +979,7 @@
               }
             ]
           },
-          "unit": "short",
+          "unit": "locale",
           "decimals": 0
         },
         "overrides": []
@@ -1022,6 +1045,7 @@
               }
             ]
           },
+          "unit": "locale",
           "decimals": 0
         },
         "overrides": [

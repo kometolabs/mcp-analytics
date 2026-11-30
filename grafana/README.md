@@ -49,6 +49,10 @@ running demo after Grafana upgrades.
 
 ## Layout
 
+- A one-line header naming the selected projects and servers. A hidden
+  `heading` query variable leaves a part out when every one of two or more
+  values is selected, so it never reads `All · All`; a single dataset is
+  always named.
 - Shared project, server, environment, client, cohort, and date filters.
 - Four summary cards: active users, calls, success rate, and p95 duration.
 - One activity trend, compact tool/client breakdowns, a three-step activation
@@ -63,6 +67,9 @@ expands the available values using Grafana's `sqlstring` formatter; there is no
 raw SQL interpolation or custom all-value. Dependent filters are restricted by
 their parent project/server/environment. `Cohort` is a fixed list
 (Authorization, First observed).
+
+Counts use Grafana's `locale` unit, so 1,131 is shown in full rather than
+scaled to `1 K`. Durations let Grafana choose the decimals: `211 ms`, `1.49 s`.
 
 ## Measurement rules
 

@@ -48,19 +48,22 @@ const panel = (type, title, gridPos, sql, options = {}, config = {}, description
   fieldConfig: { defaults: { ...defaults, ...config }, overrides: [] },
   options, targets: sql ? [target(sql, type === 'timeseries' ? 'time_series' : 'table')] : [],
 });
-const stat = (title, sql, x, unit = 'short', description) => panel(
+// Counts use 'locale' rather than 'short' so 1,131 is not scaled and rounded to "1 K".
+// Durations leave decimals to Grafana: 211 ms stays "211 ms", 1,234 ms becomes "1.23 s".
+const stat = (title, sql, x, unit = 'locale', description) => panel(
   'stat', title, { x, y: 2, w: 6, h: 4 }, sql,
   { reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
     colorMode: 'none', graphMode: 'none', justifyMode: 'left', textMode: 'auto',
     wideLayout: true, orientation: 'horizontal' },
-  { unit, decimals: unit === 'percent' ? 1 : 0 }, description,
+  { unit, ...(unit === 'ms' ? {} : { decimals: unit === 'percent' ? 1 : 0 }) }, description,
 );
 const tableOptions = { showHeader: true, cellHeight: 'sm', footer: { show: false }, sortBy: [] };
 const numericTable = (title, gridPos, sql, description) => {
-  const p = panel('table', title, gridPos, sql, tableOptions, { decimals: 0 }, description);
+  const p = panel('table', title, gridPos, sql, tableOptions, { unit: 'locale', decimals: 0 }, description);
   p.fieldConfig.overrides = [
     { matcher: { id: 'byName', options: 'Success' }, properties: [{ id: 'unit', value: 'percent' }, { id: 'decimals', value: 1 }] },
-    { matcher: { id: 'byName', options: 'p95' }, properties: [{ id: 'unit', value: 'ms' }, { id: 'decimals', value: 0 }] },
+    // A null value removes the table-wide decimals: 0, as for the p95 stat.
+    { matcher: { id: 'byName', options: 'p95' }, properties: [{ id: 'unit', value: 'ms' }, { id: 'decimals', value: null }] },
   ];
   return p;
 };
@@ -71,7 +74,22 @@ const successRate = `100.0 * COUNT(*) FILTER (WHERE e.outcome = 'ok')
 const duration = `percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms)
   FILTER (WHERE e.duration_ms IS NOT NULL AND e.outcome IN ('ok', 'tool_error', 'exception'))`;
 
-const HEADER = '## MCP analytics · ${project:text} · ${server:text}';
+// Names the selected projects and servers, but omits a part when every one of
+// two or more values is selected, so the header never reads "All · All".
+const scopePart = (column, variable, within) => `(SELECT CASE
+    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE ${column} IN (\${${variable}:sqlstring})) < COUNT(*)
+    THEN string_agg(${column}, ' + ' ORDER BY ${column}) FILTER (WHERE ${column} IN (\${${variable}:sqlstring})) END
+  FROM (SELECT DISTINCT ${column} FROM datasets${within ? ` WHERE ${within}` : ''}) choices)`;
+const headingQuery = `WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)
+SELECT concat_ws(' · ', 'MCP analytics',
+  ${scopePart('project_id', 'project')},
+  ${scopePart('server_id', 'server', 'project_id IN (${project:sqlstring})')}) AS heading`;
+const heading = {
+  name: 'heading', label: 'Heading', type: 'query', datasource, query: headingQuery, definition: headingQuery,
+  refresh: 1, sort: 0, hide: 2, multi: false, includeAll: false, skipUrlSync: true,
+  options: [], current: { text: 'MCP analytics', value: 'MCP analytics' },
+};
+const HEADER = '## ${heading}';
 const header = panel('text', '', { x: 0, y: 0, w: 24, h: 2 }, undefined,
   { mode: 'markdown', content: HEADER });
 
@@ -83,7 +101,7 @@ ${events}
 GROUP BY 1
 ORDER BY 1`,
   { tooltip: { mode: 'multi', sort: 'none' }, legend: { displayMode: 'list', placement: 'bottom', showLegend: true } },
-  { unit: 'short', decimals: 0, custom: {
+  { unit: 'locale', decimals: 0, custom: {
     drawStyle: 'line', lineInterpolation: 'smooth', lineWidth: 2, fillOpacity: 8,
     gradientMode: 'none', spanNulls: false, showPoints: 'never', pointSize: 4,
     axisPlacement: 'auto', axisLabel: '', scaleDistribution: { type: 'linear' },
@@ -110,7 +128,7 @@ FROM selected`,
   { orientation: 'horizontal', displayMode: 'basic', showUnfilled: true,
     reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
     text: {}, minVizWidth: 0, minVizHeight: 10 },
-  { unit: 'short', decimals: 0, min: 0 },
+  { unit: 'locale', decimals: 0, min: 0 },
   'Users who authorized or were first observed during the selected range (see the Cohort filter), grouped by their entry client. Existing users from the start of retained history are excluded. Only cohorts with seven complete days before the range end (or now) enter these bars. The value action comes from the configured dataset definition and is unavailable when none is configured.');
 
 const retention = panel('stat', 'Week-two return', { x: 14, y: 21, w: 10, h: 3 },
@@ -128,7 +146,7 @@ const pending = panel('stat', 'Activation window still open', { x: 14, y: 24, w:
 SELECT COUNT(*) FILTER (WHERE cohort_started_at > as_of - INTERVAL '7 days') AS "Pending users"
 FROM selected`,
   { reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false }, colorMode: 'none', graphMode: 'none', textMode: 'auto', justifyMode: 'left', wideLayout: true },
-  { unit: 'short', decimals: 0 },
+  { unit: 'locale', decimals: 0 },
   'Newer cohorts have not had a complete seven-day opportunity to activate. They are pending, not failures. Existing users are not counted.');
 
 const coverage = numericTable('Coverage & cohort denominators', { x: 0, y: 27, w: 24, h: 4 },
@@ -195,11 +213,12 @@ export const dashboard = {
     variable('environment', 'Environment', 'SELECT DISTINCT environment FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) ORDER BY 1'),
     variable('client', 'Client', "SELECT DISTINCT COALESCE(client_application, 'unknown') FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) AND environment IN (${environment:sqlstring}) ORDER BY 1"),
     cohortVariable,
+    heading,
   ] },
   panels: [
     header,
-    stat('Active users', `SELECT ${countSubjects} AS "Active users" ${events}`, 0, 'short', 'Distinct identified users attempting a tool during the selected period. Counts follow the configured user or account identity; shared and service accounts count as one user.'),
-    stat('Tool calls', `SELECT COUNT(*) AS "Tool calls" ${events}`, 6, 'short', 'Observed tool attempts, including intermediate input-required attempts. Telemetry delivery retries are deduplicated before this view.'),
+    stat('Active users', `SELECT ${countSubjects} AS "Active users" ${events}`, 0, 'locale', 'Distinct identified users attempting a tool during the selected period. Counts follow the configured user or account identity; shared and service accounts count as one user.'),
+    stat('Tool calls', `SELECT COUNT(*) AS "Tool calls" ${events}`, 6, 'locale', 'Observed tool attempts, including intermediate input-required attempts. Telemetry delivery retries are deduplicated before this view.'),
     stat('Success rate', `SELECT ${successRate} AS "Success rate" ${events}`, 12, 'percent', 'Successful terminal tool attempts / all successful or failed terminal attempts. Intermediate/pending results do not enter this denominator.'),
     stat('p95 server duration', `SELECT ${duration} AS "p95 server duration" ${events}`, 18, 'ms', 'Observed terminal handler duration, not client-perceived latency. Missing duration samples are unavailable, not zero.'),
     trend,

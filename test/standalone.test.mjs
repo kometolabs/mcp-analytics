@@ -33,7 +33,7 @@ test('generic and demo dashboards differ only by the synthetic-data label', asyn
   const artifact = JSON.parse(await readFile(new URL('../grafana/demo/overview.json', import.meta.url), 'utf8'));
   assert.deepEqual(artifact, JSON.parse(JSON.stringify(demoDashboard)));
   assert.equal(demoDashboard.uid, dashboard.uid);
-  assert.equal(dashboard.panels[0].options.content, '## MCP analytics · ${project:text} · ${server:text}');
+  assert.equal(dashboard.panels[0].options.content, '## ${heading}');
   assert.equal(demoDashboard.panels[0].options.content, `${dashboard.panels[0].options.content} · Synthetic demo`);
   assert.ok(!JSON.stringify(dashboard).toLowerCase().includes('synthetic'), 'the generic dashboard has no demo labels');
   assert.deepEqual(demoDashboard.tags, [...dashboard.tags, 'synthetic-demo']);

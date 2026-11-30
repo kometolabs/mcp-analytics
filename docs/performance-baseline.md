@@ -150,8 +150,8 @@ for the cohort panels: it made their sort slower on this host.
 The first baseline exposed a false `sinkErrors` count when a healthy delivery
 reached the caller's shorter flush deadline. The SDK distinguishes that deadline
 from the write attempt's original sink deadline; a regression test covers it.
-All 154 tests pass. The isolated deployment and browser checks have not been
-rerun since the review-fix changes.
+All 154 tests passed at the time of the run. The isolated deployment and browser
+checks were rerun after it and pass.
 
 ## Reproduce
 
