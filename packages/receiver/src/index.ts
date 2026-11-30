@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { gunzip } from 'node:zlib';
-import { validateEvent, type AnalyticsEvent, type EventSink } from '@mcp-analytics/sdk';
-import { decodeOtlpJson, decodeOtlpProtobuf } from '@mcp-analytics/sdk/otlp';
+import { validateEvent, type AnalyticsEvent, type EventSink } from '@kometolabs/mcp-analytics';
+import { decodeOtlpJson, decodeOtlpProtobuf } from '@kometolabs/mcp-analytics/otlp';
 import { byteLimit, invalidConfiguration, positiveInteger, ReceiverError } from './errors.js';
 
 export { serveOtlpReceiver, type OtlpServerOptions } from './http.js';

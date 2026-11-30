@@ -7,7 +7,7 @@ COPY packages ./packages
 COPY examples ./examples
 COPY sql ./sql
 RUN pnpm install --frozen-lockfile --ignore-scripts
-RUN pnpm --filter @mcp-analytics/receiver... build
+RUN pnpm --filter @kometolabs/mcp-analytics-receiver... build
 
 ENV NODE_ENV=production ANALYTICS_HOST=0.0.0.0 ANALYTICS_PORT=4318
 USER node

@@ -1,5 +1,5 @@
 {
-  "name": "@mcp-analytics/receiver",
+  "name": "@kometolabs/mcp-analytics-receiver",
   "version": "0.1.0",
   "description": "Self-hosted OTLP HTTP analytics receiver with PostgreSQL persistence",
   "license": "Apache-2.0",
@@ -22,8 +22,8 @@
     "test": "node test/receiver.test.mjs && node test/admin.test.mjs"
   },
   "dependencies": {
-    "@mcp-analytics/sdk": "workspace:*",
-    "@mcp-analytics/postgres": "workspace:*",
+    "@kometolabs/mcp-analytics": "workspace:*",
+    "@kometolabs/mcp-analytics-postgres": "workspace:*",
     "pg": "8.21.0"
   },
   "devDependencies": { "@types/pg": "8.21.0" }

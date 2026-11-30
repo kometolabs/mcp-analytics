@@ -1,4 +1,4 @@
-import { validateEvent, type AnalyticsEvent, type EventSink } from "@mcp-analytics/sdk";
+import { validateEvent, type AnalyticsEvent, type EventSink } from "@kometolabs/mcp-analytics";
 
 /** Supply an operator-owned pool.query wrapper; the adapter has no pg dependency. */
 export type Query = (text: string, values?: unknown[]) => Promise<unknown>;

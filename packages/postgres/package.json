@@ -1,5 +1,5 @@
 {
-  "name": "@mcp-analytics/postgres",
+  "name": "@kometolabs/mcp-analytics-postgres",
   "version": "0.1.0",
   "description": "Server-side PostgreSQL persistence for metadata-only MCP analytics",
   "license": "Apache-2.0",
@@ -21,7 +21,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@mcp-analytics/sdk": "workspace:*"
+    "@kometolabs/mcp-analytics": "workspace:*"
   },
   "engines": {
     "node": ">=22"

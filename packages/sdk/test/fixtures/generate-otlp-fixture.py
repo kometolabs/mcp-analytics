@@ -86,7 +86,7 @@ events = [
 ]
 request = Request()
 scope = request.resource_logs.add().scope_logs.add()
-scope.scope.name = "@mcp-analytics/sdk"
+scope.scope.name = "@kometolabs/mcp-analytics"
 for event in events:
     log = scope.log_records.add(event_name="mcp_analytics." + event["kind"])
     instant = datetime.datetime.fromisoformat(event["occurredAt"].replace("Z", "+00:00"))

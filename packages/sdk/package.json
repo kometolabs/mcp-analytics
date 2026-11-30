@@ -1,5 +1,5 @@
 {
-  "name": "@mcp-analytics/sdk",
+  "name": "@kometolabs/mcp-analytics",
   "version": "0.1.0",
   "description": "Lightweight metadata-only MCP analytics with standard OTLP event delivery",
   "license": "Apache-2.0",

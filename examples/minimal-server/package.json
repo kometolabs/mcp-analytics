@@ -1,5 +1,5 @@
 {
-  "name": "@mcp-analytics/minimal-server",
+  "name": "@kometolabs/mcp-analytics-minimal-server",
   "version": "0.1.0",
   "private": true,
   "description": "A small stdio MCP server instrumented with the MCP analytics adapter",
@@ -12,7 +12,7 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@mcp-analytics/sdk": "workspace:*",
+    "@kometolabs/mcp-analytics": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "4.4.3"
   }

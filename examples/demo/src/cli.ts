@@ -1,6 +1,6 @@
 import pg from 'pg';
-import { runAdmin } from '@mcp-analytics/receiver/admin';
-import { createOtlpSink } from '@mcp-analytics/sdk';
+import { runAdmin } from '@kometolabs/mcp-analytics-receiver/admin';
+import { createOtlpSink } from '@kometolabs/mcp-analytics';
 import { createFixtures, DEMO, DEMO_SECRET } from './fixtures.js';
 import { exerciseFetch, serveDemo } from './server.js';
 

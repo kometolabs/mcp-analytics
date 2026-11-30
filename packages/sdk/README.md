@@ -7,8 +7,8 @@ A small Node.js/TypeScript SDK for metadata-only MCP analytics. It has no runtim
 For servers built on the MCP TypeScript SDK v2, the `/mcp` subpath wraps `registerTool`. It has no dependency on the MCP SDK and does not patch the server:
 
 ```ts
-import { createAnalytics } from '@mcp-analytics/sdk';
-import { observeTools } from '@mcp-analytics/sdk/mcp';
+import { createAnalytics } from '@kometolabs/mcp-analytics';
+import { observeTools } from '@kometolabs/mcp-analytics/mcp';
 
 // Reads MCP_ANALYTICS_PROJECT_ID, _SERVER_ID, _ENVIRONMENT, _ENDPOINT,
 // _WRITE_KEY, and _IDENTITY_SECRET; explicit options win.
@@ -26,7 +26,7 @@ Each registered tool name is written once and added to the tool allowlist (`anal
 ## Other execution boundaries
 
 ```ts
-import { createAnalytics } from '@mcp-analytics/sdk';
+import { createAnalytics } from '@kometolabs/mcp-analytics';
 
 const analytics = createAnalytics({
   projectId: 'demo',
@@ -73,7 +73,7 @@ Invalid configuration throws `Invalid analytics configuration: <field> <rule>` (
 
 Client labels match `clients` ignoring case. `clientAliases` maps other observed names (keys matched ignoring case) to configured clients; an alias that names an unconfigured client, or conflicts with another entry, is a configuration error. Labels that still do not match, or are longer than 256 characters, become `unknown` with an `unknown_client` diagnostic. An explicit `unknown` raises none. There is no built-in vendor name table: exact client names are not verified, so check what your clients send (for example with a temporary `onDiagnostic` in development) before configuring aliases.
 
-For this local alpha, build and pack the SDK with `pnpm --filter @mcp-analytics/sdk pack --pack-destination ./artifacts`, then install the resulting `.tgz` in your application. The package has not been published to npm. `pnpm test:packages` verifies clean runtime and TypeScript consumers using the actual SDK and adapter tarballs.
+For this local alpha, build and pack the SDK with `pnpm --filter @kometolabs/mcp-analytics pack --pack-destination ./artifacts`, then install the resulting `.tgz` in your application. The package has not been published to npm. `pnpm test:packages` verifies clean runtime and TypeScript consumers using the actual SDK and adapter tarballs.
 
 `observeTool` preserves the handler's returned value or thrown value. It records `isError: true` as a tool error, and `resultType: 'input_required'` as an intermediate outcome. It sees the chosen execution boundary only; it cannot infer client timeouts, full conversations, OAuth grants, or business completion from a successful tool call.
 

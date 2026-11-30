@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
-import { encodeOtlpJson, encodeOtlpProtobuf } from '@mcp-analytics/sdk/otlp';
+import { encodeOtlpJson, encodeOtlpProtobuf } from '@kometolabs/mcp-analytics/otlp';
 import { createOtlpHandler, serveOtlpReceiver } from '../dist/index.js';
 
 const key = 'PRIVATE_WRITE_KEY_123456789';

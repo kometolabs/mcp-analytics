@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { createPostgresSink } from '@mcp-analytics/postgres';
-import { createOtlpSink } from '@mcp-analytics/sdk';
-import { encodeOtlpProtobuf } from '@mcp-analytics/sdk/otlp';
-import { createOtlpHandler } from '@mcp-analytics/receiver';
+import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
+import { createOtlpSink } from '@kometolabs/mcp-analytics';
+import { encodeOtlpProtobuf } from '@kometolabs/mcp-analytics/otlp';
+import { createOtlpHandler } from '@kometolabs/mcp-analytics-receiver';
 import { createFixtures, SETTINGS_SQL } from './fixtures.js';
 import { createDemo, exerciseFetch } from './server.js';
 

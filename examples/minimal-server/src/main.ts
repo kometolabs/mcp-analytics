@@ -1,4 +1,4 @@
-import { createAnalytics } from '@mcp-analytics/sdk';
+import { createAnalytics } from '@kometolabs/mcp-analytics';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { createNotesServer } from './server.js';
 

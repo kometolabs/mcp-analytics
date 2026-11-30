@@ -1,5 +1,5 @@
-import type { Analytics, Subject } from '@mcp-analytics/sdk';
-import { observeTools } from '@mcp-analytics/sdk/mcp';
+import type { Analytics, Subject } from '@kometolabs/mcp-analytics';
+import { observeTools } from '@kometolabs/mcp-analytics/mcp';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 

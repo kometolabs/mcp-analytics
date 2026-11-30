@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createAnalytics, type EventSink } from '@mcp-analytics/sdk';
-import { observeTools } from '@mcp-analytics/sdk/mcp';
+import { createAnalytics, type EventSink } from '@kometolabs/mcp-analytics';
+import { observeTools } from '@kometolabs/mcp-analytics/mcp';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { CLIENTS, DEMO, DEMO_SECRET } from './fixtures.js';

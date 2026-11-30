@@ -197,15 +197,15 @@ importers:
 
   examples/demo:
     dependencies:
-      '@mcp-analytics/postgres':
-        specifier: workspace:*
-        version: link:../../packages/postgres
-      '@mcp-analytics/receiver':
-        specifier: workspace:*
-        version: link:../../packages/receiver
-      '@mcp-analytics/sdk':
+      '@kometolabs/mcp-analytics':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@kometolabs/mcp-analytics-postgres':
+        specifier: workspace:*
+        version: link:../../packages/postgres
+      '@kometolabs/mcp-analytics-receiver':
+        specifier: workspace:*
+        version: link:../../packages/receiver
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -222,7 +222,7 @@ importers:
 
   examples/minimal-server:
     dependencies:
-      '@mcp-analytics/sdk':
+      '@kometolabs/mcp-analytics':
         specifier: workspace:*
         version: link:../../packages/sdk
       '@modelcontextprotocol/server':
@@ -234,18 +234,18 @@ importers:
 
   packages/postgres:
     dependencies:
-      '@mcp-analytics/sdk':
+      '@kometolabs/mcp-analytics':
         specifier: workspace:*
         version: link:../sdk
 
   packages/receiver:
     dependencies:
-      '@mcp-analytics/postgres':
-        specifier: workspace:*
-        version: link:../postgres
-      '@mcp-analytics/sdk':
+      '@kometolabs/mcp-analytics':
         specifier: workspace:*
         version: link:../sdk
+      '@kometolabs/mcp-analytics-postgres':
+        specifier: workspace:*
+        version: link:../postgres
       pg:
         specifier: 8.21.0
         version: 8.21.0

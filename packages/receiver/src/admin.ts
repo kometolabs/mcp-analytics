@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { configureDataset, DefinitionChangeError, deleteSubjectEvents, migrateSchema, purgeEventsBefore,
-  SCHEMA_VERSION, type OwnerQuery } from '@mcp-analytics/postgres';
-import { hashSubject, type SubjectType } from '@mcp-analytics/sdk';
+  SCHEMA_VERSION, type OwnerQuery } from '@kometolabs/mcp-analytics-postgres';
+import { hashSubject, type SubjectType } from '@kometolabs/mcp-analytics';
 
 export const ADMIN_USAGE = `Usage: mcp-analytics-admin <command> [options]
 

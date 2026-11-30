@@ -168,7 +168,7 @@ export function encodeOtlpJson(events: readonly AnalyticsEvent[]): object {
       if (required.some(key => get(event, key) === undefined)) return invalid();
       return { timeUnixNano: nanos(get(event, 'occurredAt')).toString(), eventName: `${PREFIX}${kind}`, attributes };
     });
-    return { resourceLogs: [{ scopeLogs: [{ scope: { name: '@mcp-analytics/sdk' }, logRecords }] }] };
+    return { resourceLogs: [{ scopeLogs: [{ scope: { name: '@kometolabs/mcp-analytics' }, logRecords }] }] };
   });
 }
 
@@ -378,7 +378,7 @@ export function encodeOtlpProtobuf(events: readonly AnalyticsEvent[]): Uint8Arra
       });
       return message(2, concat([fixed(1, integer(record.timeUnixNano)), ...attributes, text(12, record.eventName as string)]));
     });
-    const scope = concat([message(1, text(1, '@mcp-analytics/sdk')), ...logs]);
+    const scope = concat([message(1, text(1, '@kometolabs/mcp-analytics')), ...logs]);
     return message(1, message(2, scope));
   });
 }

@@ -6,14 +6,14 @@ does not open a connection, keep credentials, or require the `pg` package.
 Ordinary applications configure the SDK's OTLP endpoint and write key.
 
 ```ts
-import { createPostgresSink } from '@mcp-analytics/postgres';
+import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
 
 const sink = createPostgresSink((text, values) => pool.query(text, values));
-// Pass sink to createAnalytics from @mcp-analytics/sdk.
+// Pass sink to createAnalytics from @kometolabs/mcp-analytics.
 ```
 
 Apply the schema and roles as the database owner, most simply with
-`mcp-analytics-admin migrate` from `@mcp-analytics/receiver` (or
+`mcp-analytics-admin migrate` from `@kometolabs/mcp-analytics-receiver` (or
 `migrateSchema` below). A batch uses one parameterized
 INSERT and resolves after its transaction commits when the supplied connection is
 in autocommit mode. If the application supplies a connection already inside a
@@ -21,13 +21,13 @@ transaction, it owns that transaction's commit and must not treat the sink's
 resolution as a durable commit. Prefer a pool-level autocommit query callback.
 
 Packed installations include the same SQL assets under the public
-`@mcp-analytics/postgres/schema.sql` and
-`@mcp-analytics/postgres/roles.sql` exports. Operators can locate and read
+`@kometolabs/mcp-analytics-postgres/schema.sql` and
+`@kometolabs/mcp-analytics-postgres/roles.sql` exports. Operators can locate and read
 them without knowing the package's directory layout:
 
 ```ts
 import { readFile } from 'node:fs/promises';
-const schema = await readFile(new URL(import.meta.resolve('@mcp-analytics/postgres/schema.sql')), 'utf8');
+const schema = await readFile(new URL(import.meta.resolve('@kometolabs/mcp-analytics-postgres/schema.sql')), 'utf8');
 await operatorPool.query(schema);
 ```
 
@@ -108,7 +108,7 @@ These take a query function on one owner session (`client.query`, not a pool),
 because `migrateSchema` runs a transaction. They still need no `pg` dependency.
 
 ```ts
-import { configureDataset, migrateSchema, readSchemaVersion } from '@mcp-analytics/postgres';
+import { configureDataset, migrateSchema, readSchemaVersion } from '@kometolabs/mcp-analytics-postgres';
 
 const query = (text, values) => client.query(text, values);
 await migrateSchema(query);            // { from: 1, to: 2 }; null for a new database

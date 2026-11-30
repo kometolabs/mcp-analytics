@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { createPostgresSink } from '@mcp-analytics/postgres';
-import { hashSubject } from '@mcp-analytics/sdk';
+import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
+import { hashSubject } from '@kometolabs/mcp-analytics';
 import { ADMIN_USAGE, runAdmin } from '../dist/admin.js';
 
 let db;

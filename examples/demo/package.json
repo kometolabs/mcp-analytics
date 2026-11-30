@@ -1,5 +1,5 @@
 {
-  "name": "@mcp-analytics/demo",
+  "name": "@kometolabs/mcp-analytics-demo",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
@@ -10,9 +10,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@mcp-analytics/sdk": "workspace:*",
-    "@mcp-analytics/postgres": "workspace:*",
-    "@mcp-analytics/receiver": "workspace:*",
+    "@kometolabs/mcp-analytics": "workspace:*",
+    "@kometolabs/mcp-analytics-postgres": "workspace:*",
+    "@kometolabs/mcp-analytics-receiver": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "pg": "8.21.0",
     "zod": "4.4.3"

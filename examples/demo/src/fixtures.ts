@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { hashSubject, validateEvent, type AnalyticsEvent } from '@mcp-analytics/sdk';
+import { hashSubject, validateEvent, type AnalyticsEvent } from '@kometolabs/mcp-analytics';
 
 export const DEMO = { projectId: 'demo', serverId: 'synthetic-mcp', environment: 'demo' } as const;
 export const DEMO_SECRET = 'synthetic-demo-key-change-before-real-use-2026';

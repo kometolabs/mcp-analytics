@@ -8,7 +8,7 @@ not need database credentials or a database driver.
 The public handler is also usable in-process:
 
 ```ts
-import { createOtlpHandler } from '@mcp-analytics/receiver';
+import { createOtlpHandler } from '@kometolabs/mcp-analytics-receiver';
 
 const handler = createOtlpHandler({
   projectId: 'my-product',
@@ -91,7 +91,7 @@ after migration. To run the CLI on the host alongside the MCP demo, use
 `ANALYTICS_PORT=4319 pnpm receiver:serve`; the copied `.env` supplies its database
 and write-key configuration. Both modes use the restricted `mcp_writer` role.
 Packed adapter installations expose their SQL through the
-`@mcp-analytics/postgres/schema.sql` and `roles.sql` exports.
+`@kometolabs/mcp-analytics-postgres/schema.sql` and `roles.sql` exports.
 
 An existing OpenTelemetry Collector can forward the analytics event stream to
 `/v1/logs` with the matching write key and project. Both JSON and Protobuf are
@@ -141,7 +141,7 @@ mcp-analytics-admin reapply-deletions deletions.jsonl   # after restoring a back
 
 Stop collection and let outstanding SDK batches settle before deleting a
 subject, or a late retry can reinsert an event. The same commands are available
-in-process as `runAdmin(argv, { query })` from `@mcp-analytics/receiver/admin`;
+in-process as `runAdmin(argv, { query })` from `@kometolabs/mcp-analytics-receiver/admin`;
 `pnpm demo:migrate` and `pnpm demo:retention` use it.
 
 ## Verification

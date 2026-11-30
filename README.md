@@ -82,8 +82,8 @@ The core package has **no runtime dependencies**. It observes an existing execut
 For an MCP TypeScript SDK v2 server, wrap `registerTool` once:
 
 ```ts
-import { createAnalytics } from '@mcp-analytics/sdk';
-import { observeTools } from '@mcp-analytics/sdk/mcp';
+import { createAnalytics } from '@kometolabs/mcp-analytics';
+import { observeTools } from '@kometolabs/mcp-analytics/mcp';
 
 // Reads MCP_ANALYTICS_PROJECT_ID, MCP_ANALYTICS_SERVER_ID, MCP_ANALYTICS_ENVIRONMENT,
 // MCP_ANALYTICS_ENDPOINT (receiver base URL), MCP_ANALYTICS_WRITE_KEY, and

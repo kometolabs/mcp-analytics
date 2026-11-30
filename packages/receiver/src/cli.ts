@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { createPostgresSink } from '@mcp-analytics/postgres';
+import { createPostgresSink } from '@kometolabs/mcp-analytics-postgres';
 import { createOtlpHandler, createRejectionLog, serveOtlpReceiver } from './index.js';
 
 /** Names the variables to fix; it never contains their values. */
