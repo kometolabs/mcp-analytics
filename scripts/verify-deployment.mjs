@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -8,8 +8,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createOtlpSink } from '../packages/sdk/dist/index.js';
-import { deleteSubjectEvents } from '../packages/postgres/dist/index.js';
-import { createFixtures, SETTINGS_SQL } from '../examples/demo/dist/fixtures.js';
+import { createFixtures } from '../examples/demo/dist/fixtures.js';
 import { createDemo, exerciseFetch } from '../examples/demo/dist/server.js';
 import { expandDashboardQuery } from '../examples/demo/dist/verify.js';
 import { dashboard } from '../grafana/build-dashboard.mjs';
@@ -51,6 +50,18 @@ function docker(args, input) {
   }
 }
 
+// The packaged admin CLI, as an operator runs it, with an owner connection.
+function admin(args, database = 'mcp_analytics', expectedStatus = 0) {
+  const port = address('postgres', 5432).split(':')[1];
+  const result = spawnSync(process.execPath, [path.join(root, 'packages/receiver/dist/admin.js'), ...args], {
+    cwd: temporary, encoding: 'utf8', timeout: 60_000,
+    env: { PATH: process.env.PATH ?? '', ADMIN_DATABASE_URL: `postgresql://postgres:${env.POSTGRES_PASSWORD}@127.0.0.1:${port}/${database}` },
+  });
+  assert.equal(result.status, expectedStatus, `mcp-analytics-admin ${args[0]}: ${result.stderr}`);
+  assert.ok(!`${result.stdout}${result.stderr}`.includes(env.POSTGRES_PASSWORD), 'admin output must not contain credentials');
+  return result;
+}
+
 function address(service, port) {
   const published = docker(['port', service, String(port)]).trim();
   assert.match(published, /^127\.0\.0\.1:\d+$/);
@@ -85,7 +96,11 @@ try {
   db.on('error', () => {});
   reader.on('error', () => {});
   const query = (sql, values) => db.query(sql, values);
-  await query(SETTINGS_SQL);
+  // The init scripts installed version 2; migrate reapplies it in place.
+  assert.equal(admin(['migrate']).stdout.trim(), 'Analytics schema is at version 2 (was 2); roles and grants reapplied.');
+  const demoDataset = ['--project', 'demo', '--server', 'synthetic-mcp', '--environment', 'demo'];
+  assert.match(admin(['configure', ...demoDataset, '--value-tool', 'create_report']).stdout, /^Created the dataset definition/);
+  assert.match(admin(['configure', ...demoDataset, '--application'], 'mcp_analytics', 1).stderr, /Definitions cannot change/);
   let endpoint = `http://${address('receiver', 4318)}`;
   let collector = `http://${address('collector', 4318)}/v1/logs`;
   await ready(`${endpoint}/health`);
@@ -167,19 +182,26 @@ try {
 
   const backup = docker(['exec', '-T', 'postgres', 'pg_dump', '-U', 'postgres', '--no-owner', '--no-acl', 'mcp_analytics']);
   const subjectHash = fixtures.find(event => event.subjectHash).subjectHash;
-  await deleteSubjectEvents(query, { projectId: 'demo', subjectHash });
+  const forgotten = admin(['forget-subject', '--project', 'demo', '--subject-hash', subjectHash]);
+  const deletions = path.join(temporary, 'deletions.jsonl');
+  await writeFile(deletions, forgotten.stdout);
+  assert.equal(JSON.parse(forgotten.stdout).subjectHash, subjectHash);
   const afterDeletion = await count();
   assert.ok(afterDeletion < beforeRestart + 1);
   await query('CREATE DATABASE analytics_restore_check');
   docker(['exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'analytics_restore_check', '-v', 'ON_ERROR_STOP=1'], backup);
   restored = new Pool({ ...connection, database: 'analytics_restore_check', user: 'postgres', password: env.POSTGRES_PASSWORD });
   assert.equal(Number((await restored.query('SELECT count(*) FROM mcp_analytics.events')).rows[0].count), beforeRestart + 1);
-  await deleteSubjectEvents((sql, values) => restored.query(sql, values), { projectId: 'demo', subjectHash });
+  // The saved deletion record removes the subject from the restored copy again.
+  assert.match(admin(['reapply-deletions', deletions], 'analytics_restore_check').stdout.trim(), /^Reapplied 1 deletion record; deleted [1-9]\d* events?\.$/);
   assert.equal(Number((await restored.query('SELECT count(*) FROM mcp_analytics.events')).rows[0].count), afterDeletion);
   for (const view of ['grafana_events', 'subject_cohorts']) {
     assert.equal(Number((await restored.query(`SELECT count(*) FROM mcp_analytics.${view} WHERE subject_hash = $1`, [subjectHash])).rows[0].count), 0);
   }
-  console.log('PostgreSQL backup/restore and reapplication of subject deletions verified');
+  // Retention runs on the restored copy, so the live data for Grafana stays intact.
+  assert.match(admin(['retention', '--days', '1'], 'analytics_restore_check').stdout.trim(), /^Deleted \d+ events? older than 1 day\.$/);
+  assert.equal(Number((await restored.query("SELECT count(*) FROM mcp_analytics.events WHERE occurred_at < now() - INTERVAL '1 day'")).rows[0].count), 0);
+  console.log('Admin CLI: migrate, configure, forget-subject, reapply-deletions after backup/restore, and retention verified');
 
   const grafana = `http://${address('grafana', 3000)}`;
   await ready(`${grafana}/api/health`, 120);

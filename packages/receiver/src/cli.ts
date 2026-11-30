@@ -1,4 +1,6 @@
-import { pathToFileURL } from 'node:url';
+#!/usr/bin/env node
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { createPostgresSink } from '@mcp-analytics/postgres';
 import { createOtlpHandler, createRejectionLog, serveOtlpReceiver } from './index.js';
@@ -98,7 +100,11 @@ export async function startReceiverFromEnv(env: NodeJS.ProcessEnv = process.env)
   } };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Installed bins are symlinks, so compare real paths rather than argv[1] as given.
+const invokedPath = process.argv[1] === undefined ? undefined : (() => {
+  try { return realpathSync(process.argv[1]!); } catch { return undefined; }
+})();
+if (invokedPath !== undefined && invokedPath === fileURLToPath(import.meta.url)) {
   startReceiverFromEnv().then(receiver => {
     console.log('Analytics OTLP receiver is listening.');
     let stopping = false;

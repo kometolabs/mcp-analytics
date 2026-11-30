@@ -87,7 +87,7 @@ after migration. To run the CLI on the host alongside the MCP demo, use
 `ANALYTICS_PORT=4319 pnpm receiver:serve`; the copied `.env` supplies its database
 and write-key configuration. Both modes use the restricted `mcp_writer` role.
 Packed adapter installations expose their SQL through the
-`@mcp-analytics/postgres/schema.sql` and `demo-roles.sql` exports.
+`@mcp-analytics/postgres/schema.sql` and `roles.sql` exports.
 
 An existing OpenTelemetry Collector can forward the analytics event stream to
 `/v1/logs` with the matching write key and project. Both JSON and Protobuf are

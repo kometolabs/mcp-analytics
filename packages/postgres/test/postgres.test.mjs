@@ -87,6 +87,10 @@ test('deletion is project scoped, parameterized, and optionally key-version scop
   assert.deepEqual(calls[0][1], ['demo', 'b'.repeat(64), 'v2']);
   await assert.rejects(deleteSubjectEvents(query, { projectId: "x' OR true--", subjectHash: 'b'.repeat(64) }), /Invalid subject deletion request/);
   assert.equal(calls.length, 1);
+  // The deleted-row count comes from the driver result (pg: rowCount, PGlite: affectedRows).
+  assert.equal(await deleteSubjectEvents(async () => ({ rowCount: 3 }), { projectId: 'demo', subjectHash: 'b'.repeat(64) }), 3);
+  assert.equal(await deleteSubjectEvents(async () => ({ affectedRows: 2 }), { projectId: 'demo', subjectHash: 'b'.repeat(64) }), 2);
+  assert.equal(await deleteSubjectEvents(async () => undefined, { projectId: 'demo', subjectHash: 'b'.repeat(64) }), undefined);
 });
 
 test('retention cutoff is validated and bound rather than interpolated', async () => {
@@ -95,4 +99,5 @@ test('retention cutoff is validated and bound rather than interpolated', async (
   assert.match(captured[0], /occurred_at < \$1::timestamptz/);
   assert.deepEqual(captured[1], ['2026-10-30T00:00:00.000Z']);
   await assert.rejects(purgeEventsBefore(async () => assert.fail('unexpected query'), 'invalid-date'), /Invalid retention cutoff/);
+  assert.equal(await purgeEventsBefore(async () => ({ rowCount: 5 }), new Date('2026-10-30T00:00:00Z')), 5);
 });

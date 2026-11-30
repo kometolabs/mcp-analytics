@@ -10,7 +10,7 @@ import { interpolateDashboardVariables } from '../examples/demo/dist/verify.js';
 let db;
 before(async () => {
   db = new PGlite();
-  for (const name of ['001-schema.sql', '002-demo-roles.sql']) await db.exec(await readFile(new URL(`../sql/${name}`, import.meta.url), 'utf8'));
+  for (const name of ['001-schema.sql', '002-roles.sql']) await db.exec(await readFile(new URL(`../sql/${name}`, import.meta.url), 'utf8'));
 });
 after(async () => { await db?.close(); });
 

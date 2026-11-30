@@ -20,7 +20,7 @@ resolution as a durable commit. Prefer a pool-level autocommit query callback.
 
 Packed installations include the same SQL assets under the public
 `@mcp-analytics/postgres/schema.sql` and
-`@mcp-analytics/postgres/demo-roles.sql` exports. Operators can locate and read
+`@mcp-analytics/postgres/roles.sql` exports. Operators can locate and read
 them without knowing the package's directory layout:
 
 ```ts
@@ -67,8 +67,8 @@ a NULL returns no rows. The one-argument `subject_cohorts_at(cutoff)` and the
 `subject_cohorts` view (current time) return every dataset. Grafana separately
 excludes incomplete activation and retention observation windows.
 
-`sql/002-demo-roles.sql` creates two NOLOGIN demo roles and grants only the needed
-permissions. The deployment supplies login credentials. The reader can query the
+`sql/002-roles.sql` creates two NOLOGIN roles and grants only the needed
+permissions. The deployment enables login and supplies credentials. The reader can query the
 approved views (`grafana_events`, `grafana_settings`, `subject_cohorts`) and
 execute both cohort functions, cannot query base tables, and cannot write. The
 functions return only the approved cohort columns, have a fixed search path, and

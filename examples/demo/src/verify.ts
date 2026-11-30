@@ -37,7 +37,7 @@ export async function verifyStandalone() {
   const db = new PGlite();
   let demo: ReturnType<typeof createDemo> | undefined;
   try {
-    for (const file of ['001-schema.sql', '002-demo-roles.sql']) {
+    for (const file of ['001-schema.sql', '002-roles.sql']) {
       await db.exec(await readFile(new URL(`../../../sql/${file}`, import.meta.url), 'utf8'));
     }
     await db.exec(SETTINGS_SQL);

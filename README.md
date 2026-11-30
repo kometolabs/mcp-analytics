@@ -172,7 +172,7 @@ writes). The benchmark exits nonzero if any budget is exceeded.
 
 ## Operations
 
-`pnpm demo:retention` applies a 30-day cutoff using the operator connection. It is an explicit command, not an automatic background job. Schedule retention in your own environment. The adapter also exports `deleteSubjectEvents` for operator-authorized deletion by project/subject hash; the normal writer cannot delete records. Stop collection and settle outstanding writes before deletion so a late delivery cannot reinsert a deleted event.
+The receiver package ships `mcp-analytics-admin` for the database owner (`ADMIN_DATABASE_URL` or the standard `PG*` variables): `migrate` applies the schema and roles in one transaction and records the schema version; `configure` creates a dataset's value definition, which cannot change later; `retention --days 30` deletes older events; `forget-subject` deletes one user's events by subject hash or by identity (hashed with `ANALYTICS_IDENTITY_SECRET`) and prints a deletion record; `reapply-deletions` replays saved records after a restore. Run `mcp-analytics-admin --help` for the options. `pnpm demo:migrate` and `pnpm demo:retention` call it for the local demo. Retention is an explicit command, not an automatic background job; schedule it in your own environment. The normal writer cannot delete records. Stop collection and settle outstanding writes before deletion so a late delivery cannot reinsert a deleted event.
 
 The operator owns backups, restore access, expiry, and deletion records. Deletion updates ordinary query views immediately. After restoring a backup, reapply deletions before serving analytics. Keep identity secrets and historical key versions available to resolve deletion requests, and never reuse secrets across projects.
 
@@ -181,10 +181,14 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - TypeScript packages build; behavioral tests and real-engine SQL tests run locally.
 - The standalone verifier exercises real MCP requests, SDK export, and all dashboard SQL scenarios.
 - Compose configuration and one-page provisioning assets are structurally checked.
-- Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets included.
+- Clean SDK, adapter, and receiver tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets, both receiver bins, and `LICENSE`/`NOTICE` included.
 - An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer/dark-theme provisioning.
 - Dashboard reconciliation checks all 11 data panels against hand-calculated answers (396 results across 36 states) in PGlite, PostgreSQL 18.7, and Grafana's datasource API. The optional browser verifier checks full, historical, and empty displays.
 - Performance measurements cover SDK overhead and blocked-queue memory, committed OTLP throughput, dashboard query cost, and concurrent writes. The [baseline](docs/performance-baseline.md) records all seven budgets passing.
 - The standalone Grafana appearance was verified by the user before the review fixes; the updated page (header, coverage columns, `Cohort` filter, value-action label) was checked in a browser against the migrated demo. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
-The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. The [review-fix plan](plans/2026-11-30-review-fixes.md) tracks the remaining alpha work: schema versioning and an admin CLI, receiver distribution, Apache-2.0 license metadata, and documentation. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.
+The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. The [review-fix plan](plans/2026-11-30-review-fixes.md) tracks the remaining alpha work: documentation for the operator path. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Every package ships both files. The SDK has no runtime dependencies. The receiver depends on `pg` (MIT), and the examples use `@modelcontextprotocol/server` (Apache-2.0) and `zod` (MIT); none of them is bundled. The Compose images are pulled from their publishers, not redistributed. Grafana (AGPL-3.0) runs unmodified; the dashboard and provisioning files are original work under this repository's license.

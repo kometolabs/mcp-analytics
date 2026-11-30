@@ -89,13 +89,67 @@ await sink([validateEvent({
   toolName: 'search', outcome: 'ok', durationMs: 12,
 })]);
 assert.equal(writes, 1);
-for (const name of ['schema.sql', 'demo-roles.sql']) {
+for (const name of ['schema.sql', 'roles.sql']) {
   const content = await readFile(new URL(import.meta.resolve('@mcp-analytics/postgres/' + name)), 'utf8');
   assert.ok(content.includes('mcp_analytics'));
 }
 `;
 
-async function consumer(name, tarballs, source, expected) {
+const receiverConsumer = `
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { createOtlpHandler } from '@mcp-analytics/receiver';
+import { ADMIN_USAGE, runAdmin } from '@mcp-analytics/receiver/admin';
+
+assert.equal(typeof createOtlpHandler({ projectId: 'consumer', writeKey: 'consumer-test-write-key', sink: async () => {} }), 'function');
+// migrate reads the SQL files shipped in the installed adapter.
+const scripts: string[] = [];
+const code = await runAdmin(['migrate'], { stdout: () => {}, stderr: () => {}, query: async (text: string) => {
+  if (text.startsWith('SELECT to_regclass')) return { rows: [{ versioned: scripts.length > 0, installed: scripts.length > 0 }] };
+  if (text.startsWith('SELECT version')) return { rows: [{ version: 2 }] };
+  scripts.push(text);
+  return { rows: [] };
+} });
+assert.equal(code, 0);
+assert.equal(scripts.length, 4);
+assert.match(scripts[1]!, /CREATE TABLE IF NOT EXISTS mcp_analytics.schema_info/);
+assert.match(scripts[2]!, /CREATE ROLE mcp_writer NOLOGIN/);
+// Both bins start from the installed package; neither needs a database here.
+const bin = (name: string, args: string[]) => spawnSync(path.join('node_modules', '.bin', name), args,
+  { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } });
+const receiver = bin('mcp-analytics-receiver', []);
+assert.equal(receiver.status, 1);
+assert.match(receiver.stderr, /ANALYTICS_PROJECT_ID is required/);
+const admin = bin('mcp-analytics-admin', ['--help']);
+assert.equal(admin.status, 0);
+assert.equal(admin.stdout.trim(), ADMIN_USAGE.trim());
+`;
+
+// The receiver's third-party dependencies, packed from the local store so the
+// consumer install stays offline. pnpm keeps a package's dependencies beside it.
+async function packStoreClosure(name, from, destination) {
+  const directories = new Map();
+  const visit = async (directory, optional) => {
+    let real;
+    try { real = await realpath(directory); } catch (error) { if (optional) return; throw error; }
+    const manifest = JSON.parse(await readFile(path.join(real, 'package.json'), 'utf8'));
+    if (directories.has(manifest.name)) return;
+    directories.set(manifest.name, real);
+    const parent = manifest.name.startsWith('@') ? path.dirname(path.dirname(real)) : path.dirname(real);
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) await visit(path.join(parent, dependency), false);
+    for (const dependency of Object.keys(manifest.optionalDependencies ?? {})) await visit(path.join(parent, dependency), true);
+  };
+  await visit(path.join(from, 'node_modules', name), false);
+  const tarballs = [];
+  for (const directory of directories.values()) {
+    const [packed] = JSON.parse(run('npm', ['pack', directory, '--json', '--ignore-scripts', '--pack-destination', destination], temporary));
+    tarballs.push(path.join(destination, packed.filename));
+  }
+  return { names: [...directories.keys()], tarballs };
+}
+
+async function consumer(name, tarballs, source, expected, thirdParty = []) {
   const directory = path.join(temporary, name);
   await mkdir(directory);
   await writeFile(path.join(directory, 'package.json'), JSON.stringify({ name, private: true, type: 'module' }));
@@ -103,12 +157,17 @@ async function consumer(name, tarballs, source, expected) {
   run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund',
     '--package-lock=false', ...tarballs], directory);
   const installed = JSON.parse(run('npm', ['ls', '--all', '--json'], directory));
-  assert.deepEqual(Object.keys(installed.dependencies).sort(), expected.sort());
+  assert.deepEqual(Object.keys(installed.dependencies).sort(), [...expected, ...thirdParty].sort());
   for (const packageName of expected) {
     const location = path.join(directory, 'node_modules', packageName);
     assert.equal(await realpath(location), location, `${packageName} must be installed without workspace links`);
     const manifest = JSON.parse(await readFile(path.join(location, 'package.json'), 'utf8'));
     assert.ok(!JSON.stringify(manifest).includes('workspace:'));
+    assert.equal(manifest.license, 'Apache-2.0');
+    for (const file of ['LICENSE', 'NOTICE']) {
+      assert.equal(await readFile(path.join(location, file), 'utf8'), await readFile(path.join(root, file), 'utf8'),
+        `${packageName} must ship the repository ${file}`);
+    }
     if (packageName.endsWith('/sdk')) {
       assert.equal(Object.keys(manifest.dependencies ?? {}).length, 0);
       assert.match(await readFile(path.join(location, 'OTLP.md'), 'utf8'), /OTLP event profile v1/);
@@ -116,7 +175,7 @@ async function consumer(name, tarballs, source, expected) {
     if (packageName.endsWith('/postgres')) {
       const sdkManifest = JSON.parse(await readFile(path.join(directory, 'node_modules/@mcp-analytics/sdk/package.json'), 'utf8'));
       assert.equal(manifest.dependencies['@mcp-analytics/sdk'], sdkManifest.version);
-      for (const [entry, original] of [['schema.sql', '001-schema.sql'], ['demo-roles.sql', '002-demo-roles.sql']]) {
+      for (const [entry, original] of [['schema.sql', '001-schema.sql'], ['roles.sql', '002-roles.sql']]) {
         assert.equal(await readFile(path.join(location, manifest.exports[`./${entry}`]), 'utf8'),
           await readFile(path.join(root, 'sql', original), 'utf8'));
       }
@@ -138,15 +197,21 @@ async function consumer(name, tarballs, source, expected) {
 try {
   const packed = path.join(temporary, 'packed');
   await mkdir(packed);
-  for (const name of ['sdk', 'postgres']) {
+  for (const name of ['sdk', 'postgres', 'receiver']) {
     run('pnpm', ['pack', '--pack-destination', packed], path.join(root, 'packages', name));
   }
   const files = await readdir(packed);
   const sdk = path.join(packed, files.find(name => /^mcp-analytics-sdk-.*\.tgz$/.test(name)) ?? 'missing-sdk');
   const postgres = path.join(packed, files.find(name => /^mcp-analytics-postgres-.*\.tgz$/.test(name)) ?? 'missing-adapter');
+  const receiver = path.join(packed, files.find(name => /^mcp-analytics-receiver-.*\.tgz$/.test(name)) ?? 'missing-receiver');
   await consumer('sdk-consumer', [sdk], sdkConsumer, ['@mcp-analytics/sdk']);
   await consumer('storage-consumer', [sdk, postgres], storageConsumer,
     ['@mcp-analytics/sdk', '@mcp-analytics/postgres']);
+  const store = path.join(temporary, 'store');
+  await mkdir(store);
+  const pg = await packStoreClosure('pg', path.join(root, 'packages/receiver'), store);
+  await consumer('receiver-consumer', [sdk, postgres, receiver, ...pg.tarballs], receiverConsumer,
+    ['@mcp-analytics/sdk', '@mcp-analytics/postgres', '@mcp-analytics/receiver'], pg.names);
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }

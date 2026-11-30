@@ -9,8 +9,10 @@ for (const file of [
   'packages/postgres/test/postgres.test.mjs',
   'packages/postgres/test/sql.test.mjs',
   'packages/receiver/test/receiver.test.mjs',
+  'packages/receiver/test/admin.test.mjs',
   'test/grafana-viewer.test.mjs',
   'test/standalone.test.mjs',
+  'test/minimal-server.test.mjs',
   'test/dashboard.test.mjs',
 ]) {
   const result = spawnSync(process.execPath, [file], { stdio: 'inherit' });

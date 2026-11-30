@@ -1,8 +1,23 @@
 -- Run as the owner of the isolated analytics database, not the application writer.
 -- Safe to rerun: it creates a new schema or converges an earlier alpha schema
--- without deleting events. Reapply the roles file afterwards.
+-- without deleting events, then records its version in schema_info. Reapply the
+-- roles file afterwards (`mcp-analytics-admin migrate` applies both together).
 CREATE SCHEMA IF NOT EXISTS mcp_analytics;
 REVOKE ALL ON SCHEMA mcp_analytics FROM PUBLIC;
+
+-- Schema version 2. Version 1 was the first, unversioned alpha. Refuse to run
+-- over a newer schema, whose changes this file would partly undo.
+DO $version$
+BEGIN
+  -- Nested: PL/pgSQL plans a whole condition, so the inner query must only run
+  -- once the table exists.
+  IF to_regclass('mcp_analytics.schema_info') IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM mcp_analytics.schema_info WHERE version > 2) THEN
+      RAISE EXCEPTION 'The mcp_analytics schema is newer than this file (version 2); use the matching release';
+    END IF;
+  END IF;
+END
+$version$;
 
 CREATE TABLE IF NOT EXISTS mcp_analytics.events (
   schema_version integer NOT NULL CHECK (schema_version = 1),
@@ -257,5 +272,14 @@ $function$
   SELECT * FROM mcp_analytics.subject_cohorts_at(CURRENT_TIMESTAMP);
 END
 $migration$;
+
+-- One row: the version this file converged the schema to.
+CREATE TABLE IF NOT EXISTS mcp_analytics.schema_info (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  version integer NOT NULL CHECK (version > 0),
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO mcp_analytics.schema_info (id, version) VALUES (true, 2)
+ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, updated_at = CURRENT_TIMESTAMP;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA mcp_analytics FROM PUBLIC;

@@ -220,6 +220,18 @@ importers:
         specifier: 8.21.0
         version: 8.21.0
 
+  examples/minimal-server:
+    dependencies:
+      '@mcp-analytics/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@modelcontextprotocol/server':
+        specifier: 2.4.0
+        version: 2.4.0
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
   packages/postgres:
     dependencies:
       '@mcp-analytics/sdk':

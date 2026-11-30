@@ -66,11 +66,22 @@ export function createPostgresSink(query: Query): EventSink {
 const LABEL = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 const HASH = /^[a-f0-9]{64}$/;
 
-/** Requires an operator connection; the normal writer cannot delete event rows. */
+// The number of rows a DELETE removed, when the driver reports it (pg and PGlite do).
+function deletedRows(result: unknown): number | undefined {
+  if (!result || typeof result !== "object") return undefined;
+  const { rowCount, affectedRows } = result as { rowCount?: unknown; affectedRows?: unknown };
+  const count = typeof rowCount === "number" ? rowCount : affectedRows;
+  return typeof count === "number" ? count : undefined;
+}
+
+/**
+ * Requires an operator connection; the normal writer cannot delete event rows.
+ * Resolves to the number of deleted events when the driver reports it.
+ */
 export async function deleteSubjectEvents(
   query: Query,
   subject: { projectId: string; subjectHash: string; identityKeyVersion?: string },
-): Promise<void> {
+): Promise<number | undefined> {
   if (!LABEL.test(subject.projectId) || !HASH.test(subject.subjectHash)
       || (subject.identityKeyVersion !== undefined && !LABEL.test(subject.identityKeyVersion))) {
     throw new Error("Invalid subject deletion request");
@@ -82,19 +93,25 @@ export async function deleteSubjectEvents(
     sql += " AND identity_key_version = $3";
   }
   try {
-    await query(sql, values);
+    return deletedRows(await query(sql, values));
   } catch {
     throw new Error("Analytics subject deletion failed");
   }
 }
 
-/** Delete old raw events; ordinary views update immediately without stale rollups. */
-export async function purgeEventsBefore(query: Query, before: Date | string): Promise<void> {
+/**
+ * Delete old raw events; ordinary views update immediately without stale rollups.
+ * Resolves to the number of deleted events when the driver reports it.
+ */
+export async function purgeEventsBefore(query: Query, before: Date | string): Promise<number | undefined> {
   const time = before instanceof Date ? before.getTime() : new Date(before).getTime();
   if (!Number.isFinite(time)) throw new Error("Invalid retention cutoff");
   try {
-    await query("DELETE FROM mcp_analytics.events WHERE occurred_at < $1::timestamptz", [new Date(time).toISOString()]);
+    return deletedRows(await query("DELETE FROM mcp_analytics.events WHERE occurred_at < $1::timestamptz", [new Date(time).toISOString()]));
   } catch {
     throw new Error("Analytics retention cleanup failed");
   }
 }
+
+export { configureDataset, DefinitionChangeError, migrateSchema, readSchemaVersion, SCHEMA_VERSION } from "./admin.js";
+export type { DatasetDefinition, OwnerQuery } from "./admin.js";

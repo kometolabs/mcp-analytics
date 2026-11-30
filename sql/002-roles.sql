@@ -1,5 +1,7 @@
--- Isolated demo roles only. The owner enables LOGIN and supplies passwords in the
--- environment-specific init script; do not commit production credentials here.
+-- The writer and reader roles and their grants. Run as the database owner after
+-- 001-schema.sql; safe to rerun. Roles are created NOLOGIN: the operator enables
+-- LOGIN and sets passwords outside this file (the demo's init script does so).
+-- Never commit credentials here.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mcp_writer') THEN

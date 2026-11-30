@@ -1,18 +1,25 @@
 {
   "name": "@mcp-analytics/receiver",
   "version": "0.1.0",
-  "private": true,
   "description": "Self-hosted OTLP HTTP analytics receiver with PostgreSQL persistence",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist", "README.md", "Dockerfile"],
+  "bin": {
+    "mcp-analytics-receiver": "./dist/cli.js",
+    "mcp-analytics-admin": "./dist/admin.js"
+  },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./admin": { "types": "./dist/admin.d.ts", "import": "./dist/admin.js" }
+  },
+  "files": ["dist", "README.md", "Dockerfile", "LICENSE", "NOTICE"],
   "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node test/receiver.test.mjs"
+    "test": "node test/receiver.test.mjs && node test/admin.test.mjs"
   },
   "dependencies": {
     "@mcp-analytics/sdk": "workspace:*",

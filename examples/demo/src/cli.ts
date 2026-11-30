@@ -1,17 +1,17 @@
-import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { purgeEventsBefore } from '@mcp-analytics/postgres';
+import { runAdmin } from '@mcp-analytics/receiver/admin';
 import { createOtlpSink } from '@mcp-analytics/sdk';
-import { createFixtures, DEMO_SECRET, SETTINGS_SQL } from './fixtures.js';
+import { createFixtures, DEMO, DEMO_SECRET } from './fixtures.js';
 import { exerciseFetch, serveDemo } from './server.js';
 
-function operatorPool() {
+// The localhost guard belongs to the demo only; the admin CLI works anywhere.
+function operatorClient() {
   const url = new URL(process.env.ADMIN_DATABASE_URL
     ?? 'postgresql://postgres:local-demo-postgres@127.0.0.1:5439/mcp_analytics');
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.pathname !== '/mcp_analytics') {
     throw new Error('Demo commands require a localhost mcp_analytics database');
   }
-  return new pg.Pool({ connectionString: url.toString(), max: 4, connectionTimeoutMillis: 5000 });
+  return new pg.Client({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 }
 
 function delivery() {
@@ -57,18 +57,19 @@ async function main() {
   if (command !== 'migrate' && command !== 'retention') {
     throw new Error('Choose migrate, seed, serve, exercise, verify, or retention');
   }
-  const db = operatorPool();
-  const query = (sql: string, values?: unknown[]) => db.query(sql, values);
+  // Delegates to mcp-analytics-admin on one owner session.
+  const client = operatorClient();
+  await client.connect();
   try {
-    if (command === 'migrate') {
-      for (const file of ['001-schema.sql', '002-demo-roles.sql']) {
-        await db.query(await readFile(new URL(`../../../sql/${file}`, import.meta.url), 'utf8'));
-      }
-      await db.query(SETTINGS_SQL); console.log('Analytics schema and demo definition are ready.');
-    } else {
-      await purgeEventsBefore(query, new Date(Date.now() - 30 * 86_400_000)); console.log('Applied the 30-day retention cutoff.');
+    const steps = command === 'migrate'
+      ? [['migrate'], ['configure', '--project', DEMO.projectId, '--server', DEMO.serverId,
+        '--environment', DEMO.environment, '--value-tool', 'create_report']]
+      : [['retention', '--days', '30']];
+    for (const argv of steps) {
+      const code = await runAdmin(argv, { query: (text, values) => client.query(text, values) });
+      if (code !== 0) { process.exitCode = code; return; }
     }
-  } finally { await db.end(); }
+  } finally { await client.end(); }
 }
 
 main().catch(() => { console.error('Demo command failed. Check local configuration and service health; no credentials or event payloads are logged.'); process.exitCode = 1; });

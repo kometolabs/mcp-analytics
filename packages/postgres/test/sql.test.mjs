@@ -8,7 +8,7 @@ let db;
 let nextId = 0;
 let sink;
 const schemaUrl = new URL('../../../sql/001-schema.sql', import.meta.url);
-const rolesUrl = new URL('../../../sql/002-demo-roles.sql', import.meta.url);
+const rolesUrl = new URL('../../../sql/002-roles.sql', import.meta.url);
 
 before(async () => {
   db = new PGlite();
@@ -47,6 +47,23 @@ test('schema can be applied again without losing data', async () => {
   await sink([event()]);
   await db.exec(await readFile(schemaUrl, 'utf8'));
   assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.events'))[0].n, 1);
+});
+
+test('schema records its version, keeps it private, and refuses a newer schema', async () => {
+  const version = async () => (await rows('SELECT version FROM mcp_analytics.schema_info')).map(row => row.version);
+  assert.deepEqual(await version(), [2]);
+  await db.exec(await readFile(schemaUrl, 'utf8'));
+  assert.deepEqual(await version(), [2]);
+  for (const role of ['mcp_reader', 'mcp_writer']) {
+    await db.exec(`SET ROLE ${role}`);
+    await assert.rejects(db.query('SELECT version FROM mcp_analytics.schema_info'), /permission denied/);
+    await db.exec('RESET ROLE');
+  }
+  await db.exec('UPDATE mcp_analytics.schema_info SET version = 3');
+  try {
+    await assert.rejects(db.exec(await readFile(schemaUrl, 'utf8')), /newer than this file \(version 2\)/);
+    assert.deepEqual(await version(), [3]);
+  } finally { await db.exec('UPDATE mcp_analytics.schema_info SET version = 2'); }
 });
 
 test('committed batch retries do not inflate canonical counts', async () => {

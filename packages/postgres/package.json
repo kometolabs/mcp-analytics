@@ -2,6 +2,7 @@
   "name": "@mcp-analytics/postgres",
   "version": "0.1.0",
   "description": "Server-side PostgreSQL persistence for metadata-only MCP analytics",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -11,9 +12,9 @@
       "import": "./dist/index.js"
     },
     "./schema.sql": "./dist/sql/001-schema.sql",
-    "./demo-roles.sql": "./dist/sql/002-demo-roles.sql"
+    "./roles.sql": "./dist/sql/002-roles.sql"
   },
-  "files": ["dist", "README.md"],
+  "files": ["dist", "README.md", "LICENSE", "NOTICE"],
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-schema.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
