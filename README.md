@@ -184,4 +184,4 @@ The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, 
 
 ## License
 
-Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Every package ships both files. The SDK has no runtime dependencies. The receiver depends on `pg` (MIT), and the examples use `@modelcontextprotocol/server` (Apache-2.0) and `zod` (MIT); none of them is bundled. The Compose images are pulled from their publishers, not redistributed. Grafana (AGPL-3.0) runs unmodified; the dashboard and provisioning files are original work under this repository's license.
+Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Every package ships both files. The SDK has no runtime dependencies. The receiver depends on `pg` (MIT), and the examples use `@modelcontextprotocol/server` (Apache-2.0), `@modelcontextprotocol/sdk` (MIT), and `zod` (MIT); none of them is bundled. The Compose images are pulled from their publishers, not redistributed. Grafana (AGPL-3.0) runs unmodified; the dashboard and provisioning files are original work under this repository's license.

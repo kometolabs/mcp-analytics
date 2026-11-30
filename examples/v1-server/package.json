@@ -1,0 +1,19 @@
+{
+  "name": "@kometolabs/mcp-analytics-v1-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A stdio MCP server on the MCP TypeScript SDK v1, instrumented with observe()",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@kometolabs/mcp-analytics": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.4.3"
+  }
+}

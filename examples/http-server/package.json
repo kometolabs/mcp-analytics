@@ -1,0 +1,19 @@
+{
+  "name": "@kometolabs/mcp-analytics-http-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Streamable HTTP MCP server with per-request servers and OAuth users, instrumented with observe()",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@kometolabs/mcp-analytics": "workspace:*",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.4.3"
+  }
+}

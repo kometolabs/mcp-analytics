@@ -13,6 +13,9 @@ for (const file of [
   'test/grafana-viewer.test.mjs',
   'test/standalone.test.mjs',
   'test/minimal-server.test.mjs',
+  'test/v1-server.test.mjs',
+  'test/http-server.test.mjs',
+  'test/stdio-exit.test.mjs',
   'test/dashboard.test.mjs',
 ]) {
   const result = spawnSync(process.execPath, [file], { stdio: 'inherit' });
