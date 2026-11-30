@@ -155,7 +155,7 @@ try {
   reader = new Pool({ ...connection, user: 'mcp_reader', password: env.ANALYTICS_READER_PASSWORD, max: 5 });
   for (const pool of [db, writer, reader]) pool.on('error', () => {});
   const query = (sql, values) => db.query(sql, values);
-  await query("INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment) VALUES ('demo','synthetic-mcp','demo')");
+  await query("INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment,value_tool) VALUES ('demo','synthetic-mcp','demo','create_report')");
   report.environment.postgres = (await query('SELECT version()')).rows[0].version;
   report.environment.receiverNode = docker(['exec', '-T', 'receiver', 'node', '--version']).trim();
   report.environment.postgresSettings = {};

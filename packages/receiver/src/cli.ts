@@ -3,18 +3,58 @@ import pg from 'pg';
 import { createPostgresSink } from '@mcp-analytics/postgres';
 import { createOtlpHandler, serveOtlpReceiver } from './index.js';
 
-function connectionString(env: NodeJS.ProcessEnv): string | undefined {
-  const configured = env.ANALYTICS_DATABASE_URL ?? env.DATABASE_URL;
-  if (configured === undefined) return undefined; // Standard PG* environment variables.
-  try {
-    const parsed = new URL(configured);
-    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') throw new Error();
-  } catch { throw new TypeError('Invalid analytics receiver database configuration'); }
-  return configured;
+/** Names the variables to fix; it never contains their values. */
+export class ReceiverConfigurationError extends Error {
+  constructor(readonly problems: readonly string[]) {
+    super(`Invalid analytics receiver configuration: ${problems.join('; ')}`);
+    this.name = 'ReceiverConfigurationError';
+  }
+}
+
+interface ReceiverEnvironment {
+  projectId: string;
+  writeKey: string;
+  host: string;
+  port: number;
+  connectionString: string | undefined;
+}
+
+function configurationFromEnv(env: NodeJS.ProcessEnv): ReceiverEnvironment {
+  const problems: string[] = [];
+  const projectId = env.ANALYTICS_PROJECT_ID;
+  if (projectId === undefined || projectId === '') problems.push('ANALYTICS_PROJECT_ID is required');
+  else if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/.test(projectId)) {
+    problems.push('ANALYTICS_PROJECT_ID must be 1-64 letters, digits, underscores, dots, or hyphens');
+  }
+  const writeKey = env.ANALYTICS_WRITE_KEY;
+  if (writeKey === undefined || writeKey === '') problems.push('ANALYTICS_WRITE_KEY is required');
+  else if (!/^[\x21-\x7e]{16,4096}$/.test(writeKey)) {
+    problems.push('ANALYTICS_WRITE_KEY must be 16-4096 printable ASCII characters without spaces');
+  }
+  const port = Number(env.ANALYTICS_PORT ?? 4318);
+  if (!/^\d{1,5}$/.test(env.ANALYTICS_PORT ?? '4318') || port > 65_535) {
+    problems.push('ANALYTICS_PORT must be an integer from 0 to 65535');
+  }
+  const host = env.ANALYTICS_HOST ?? '127.0.0.1';
+  if (host === '') problems.push('ANALYTICS_HOST must not be empty');
+  const database = env.ANALYTICS_DATABASE_URL === undefined ? 'DATABASE_URL' : 'ANALYTICS_DATABASE_URL';
+  const connectionString = env.ANALYTICS_DATABASE_URL ?? env.DATABASE_URL; // Otherwise standard PG* variables.
+  if (connectionString !== undefined) {
+    let valid = false;
+    try {
+      const protocol = new URL(connectionString).protocol;
+      valid = protocol === 'postgres:' || protocol === 'postgresql:';
+    } catch { /* reported below without the value */ }
+    if (!valid) problems.push(`${database} must be a postgres:// or postgresql:// URL`);
+  }
+  if (env.PGPORT !== undefined && !/^\d{1,5}$/.test(env.PGPORT)) problems.push('PGPORT must be an integer');
+  if (problems.length > 0) throw new ReceiverConfigurationError(problems);
+  return { projectId: projectId!, writeKey: writeKey!, host, port, connectionString };
 }
 
 export async function startReceiverFromEnv(env: NodeJS.ProcessEnv = process.env) {
-  const configured = connectionString(env);
+  const config = configurationFromEnv(env);
+  const configured = config.connectionString;
   const db = new pg.Pool({
     ...(configured === undefined ? {} : { connectionString: configured }),
     max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30_000,
@@ -26,16 +66,15 @@ export async function startReceiverFromEnv(env: NodeJS.ProcessEnv = process.env)
     ...(env.PGPASSWORD === undefined ? {} : { password: env.PGPASSWORD }),
   });
   db.on('error', () => { console.error('Analytics database connection failed.'); });
-  const port = Number(env.ANALYTICS_PORT ?? 4318);
   let serving;
   try {
     const handler = createOtlpHandler({
-      projectId: env.ANALYTICS_PROJECT_ID ?? 'demo',
-      writeKey: env.ANALYTICS_WRITE_KEY ?? '',
+      projectId: config.projectId,
+      writeKey: config.writeKey,
       sink: createPostgresSink((sql, values) => db.query(sql, values)),
       healthcheck: () => db.query('SELECT 1'),
     });
-    serving = await serveOtlpReceiver({ handler, host: env.ANALYTICS_HOST ?? '127.0.0.1', port });
+    serving = await serveOtlpReceiver({ handler, host: config.host, port: config.port });
   } catch (error) { await db.end(); throw error; }
   let closing: Promise<void> | undefined;
   return { ...serving, close() {
@@ -69,8 +108,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     };
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);
-  }).catch(() => {
-    console.error('Analytics receiver failed to start. Check configuration and service access.');
+  }).catch((error: unknown) => {
+    // Configuration errors name variables only; other errors may carry values.
+    console.error(error instanceof ReceiverConfigurationError ? error.message
+      : 'Analytics receiver failed to start. Check configuration and service access.');
     process.exitCode = 1;
   });
 }

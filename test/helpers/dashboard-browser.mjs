@@ -47,13 +47,15 @@ export async function verifyDashboardBrowser({ url, session, username, password 
       'find role button click --name "Log in"', 'wait --text "MCP analytics"', `open ${page(FROM, TO)}`);
     waitState({ 'Tool calls': '22', 'Active users': '7', 'Success rate': '70.0%',
       'p95 server duration': '211ms', 'Week-two return': '75.0%', 'Activation window still open': '1' },
-    [['Tools', '195ms'], ['Coverage & cohort denominators', '90.9%86.4%7141'],
+    [['Tools', '195ms'], ['Coverage & cohort denominators', '90.9%86.4%07141create_report(tool)'],
       ['7-day activation', 'Eligibleusers7Firsttoolattempt6Successfulvalueaction4']]);
+    // The demo header interpolates the selected project and server.
+    run('wait', '--text', 'MCP analytics · reconciliation · fixture-mcp · Synthetic demo');
     stat('Active users', '7'); stat('Tool calls', '22'); stat('Success rate', '70.0%');
     stat('p95 server duration', '211ms'); stat('Week-two return', '75.0%');
     stat('Activation window still open', '1');
     assert.ok(text('7-day activation').endsWith('Eligibleusers7Firsttoolattempt6Successfulvalueaction4'));
-    assert.ok(text('Coverage & cohort denominators').endsWith('90.9%86.4%7141'));
+    assert.ok(text('Coverage & cohort denominators').endsWith('90.9%86.4%07141create_report(tool)'));
     for (const expected of ['90.9%', '86.4%']) assert.ok(text('Coverage & cohort denominators').includes(expected));
     for (const expected of ['71.4%', '66.7%', '207ms', '195ms']) assert.ok(text('Tools').includes(expected), `Tools: ${expected}`);
     run('screenshot', '--full', path.join(directory, 'full.png'));
@@ -61,24 +63,24 @@ export async function verifyDashboardBrowser({ url, session, username, password 
     run('open', page(FROM, '2020-01-15T00:00:00.000Z'));
     waitState({ 'Tool calls': '10', 'Active users': '3', 'Success rate': '80.0%',
       'p95 server duration': '216ms', 'Week-two return': '—' }, [['Tools', '208ms'],
-      ['Coverage & cohort denominators', '80.0%80.0%3103'],
+      ['Coverage & cohort denominators', '80.0%80.0%03103create_report(tool)'],
       ['7-day activation', 'Eligibleusers3Firsttoolattempt3Successfulvalueaction3']]);
     stat('Active users', '3'); stat('Success rate', '80.0%');
     stat('p95 server duration', '216ms'); stat('Week-two return', '—');
     assert.ok(text('7-day activation').endsWith('Eligibleusers3Firsttoolattempt3Successfulvalueaction3'));
-    assert.ok(text('Coverage & cohort denominators').endsWith('80.0%80.0%3103'));
+    assert.ok(text('Coverage & cohort denominators').endsWith('80.0%80.0%03103create_report(tool)'));
     run('screenshot', '--full', path.join(directory, 'historical.png'));
 
     run('open', page('2019-12-01T00:00:00.000Z', FROM));
     waitState({ 'Tool calls': '0', 'Active users': '0', 'Success rate': '—', 'p95 server duration': '—',
       'Week-two return': '—', 'Activation window still open': '0' }, [['Tools', '—'], ['Clients', '—'],
-      ['Coverage & cohort denominators', '——0000'], ['7-day activation', 'Eligibleusers0Firsttoolattempt0Successfulvalueaction0']]);
+      ['Coverage & cohort denominators', '——00000create_report(tool)'], ['7-day activation', 'Eligibleusers0Firsttoolattempt0Successfulvalueaction0']]);
     stat('Active users', '0'); stat('Success rate', '—'); stat('p95 server duration', '—');
     stat('Week-two return', '—'); stat('Activation window still open', '0');
     assert.ok(text('Tools').endsWith('—'));
     assert.ok(text('Clients').endsWith('—'));
     assert.ok(text('7-day activation').endsWith('Eligibleusers0Firsttoolattempt0Successfulvalueaction0'));
-    assert.ok(text('Coverage & cohort denominators').endsWith('——0000'));
+    assert.ok(text('Coverage & cohort denominators').endsWith('——00000create_report(tool)'));
     run('screenshot', '--full', path.join(directory, 'empty.png'));
     console.log(`Grafana browser reconciliation: rendered values, units, rounding, and empty states passed; screenshots: ${directory}`);
   } catch (error) {

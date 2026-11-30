@@ -10,20 +10,22 @@ import { createDemo, exerciseFetch } from './server.js';
 
 interface Dashboard { uid: string; panels: { title: string; targets?: { rawSql?: string }[] }[] }
 
+export type DashboardSelection = Partial<Record<'project' | 'server' | 'environment' | 'client' | 'cohort', readonly string[]>>;
+
 /** Substitute dashboard variables while leaving Grafana's own macros intact. */
-export function interpolateDashboardVariables(sql: string, client?: string,
-  selection: Partial<Record<'project' | 'server' | 'environment' | 'client', readonly string[]>> = {}): string {
+export function interpolateDashboardVariables(sql: string, client?: string, selection: DashboardSelection = {}): string {
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const values: Record<string, readonly string[]> = {
     project: ['demo'], server: ['synthetic-mcp'], environment: ['demo'],
-    client: client ? [client] : ['claude', 'chatgpt', 'cursor', 'unknown'], ...selection,
+    client: client ? [client] : ['claude', 'chatgpt', 'cursor', 'unknown'],
+    cohort: ['authorization', 'first_observed'], ...selection,
   };
-  return sql.replace(/\$\{(project|server|environment|client):sqlstring\}/g, (_, name: string) => values[name]!.map(quote).join(','));
+  return sql.replace(/\$\{(project|server|environment|client|cohort):sqlstring\}/g, (_, name: string) => values[name]!.map(quote).join(','));
 }
 
 /** Expand the small set of Grafana PostgreSQL macros for direct SQL checks. */
 export function expandDashboardQuery(sql: string, from: Date, to: Date, client?: string,
-  selection: Partial<Record<'project' | 'server' | 'environment' | 'client', readonly string[]>> = {}): string {
+  selection: DashboardSelection = {}): string {
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   return interpolateDashboardVariables(sql, client, selection)
     .replaceAll('$__timeFrom()', quote(from.toISOString()))

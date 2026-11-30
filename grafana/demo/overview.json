@@ -1,0 +1,1085 @@
+{
+  "id": null,
+  "uid": "mcp-analytics-overview",
+  "title": "MCP analytics",
+  "description": "A single-page, metadata-only MCP analytics overview. This installation uses synthetic demo data.",
+  "tags": [
+    "mcp-analytics",
+    "synthetic-demo"
+  ],
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 40,
+  "version": 1,
+  "timezone": "utc",
+  "weekStart": "monday",
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "templating": {
+    "list": [
+      {
+        "name": "project",
+        "label": "Project",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "mcp-analytics-postgres"
+        },
+        "query": "SELECT DISTINCT project_id FROM mcp_analytics.grafana_events ORDER BY 1",
+        "definition": "SELECT DISTINCT project_id FROM mcp_analytics.grafana_events ORDER BY 1",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "server",
+        "label": "Server",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "mcp-analytics-postgres"
+        },
+        "query": "SELECT DISTINCT server_id FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) ORDER BY 1",
+        "definition": "SELECT DISTINCT server_id FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) ORDER BY 1",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "environment",
+        "label": "Environment",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "mcp-analytics-postgres"
+        },
+        "query": "SELECT DISTINCT environment FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) ORDER BY 1",
+        "definition": "SELECT DISTINCT environment FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) ORDER BY 1",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "client",
+        "label": "Client",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "mcp-analytics-postgres"
+        },
+        "query": "SELECT DISTINCT COALESCE(client_application, 'unknown') FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) AND environment IN (${environment:sqlstring}) ORDER BY 1",
+        "definition": "SELECT DISTINCT COALESCE(client_application, 'unknown') FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) AND environment IN (${environment:sqlstring}) ORDER BY 1",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "cohort",
+        "label": "Cohort",
+        "type": "custom",
+        "query": "Authorization : authorization, First observed : first_observed",
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "skipUrlSync": false,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "Authorization",
+            "value": "authorization"
+          },
+          {
+            "selected": false,
+            "text": "First observed",
+            "value": "first_observed"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## MCP analytics · ${project:text} · ${server:text} · Synthetic demo"
+      },
+      "targets": []
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Active users",
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Distinct identified users attempting a tool during the selected period. Counts follow the configured user or account identity; shared and service accounts count as one user.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "left",
+        "textMode": "auto",
+        "wideLayout": true,
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(DISTINCT (e.project_id, e.subject_hash, e.identity_key_version))\n  FILTER (WHERE e.subject_hash IS NOT NULL) AS \"Active users\" FROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Tool calls",
+      "gridPos": {
+        "x": 6,
+        "y": 2,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Observed tool attempts, including intermediate input-required attempts. Telemetry delivery retries are deduplicated before this view.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "left",
+        "textMode": "auto",
+        "wideLayout": true,
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS \"Tool calls\" FROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Success rate",
+      "gridPos": {
+        "x": 12,
+        "y": 2,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Successful terminal tool attempts / all successful or failed terminal attempts. Intermediate/pending results do not enter this denominator.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "left",
+        "textMode": "auto",
+        "wideLayout": true,
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT 100.0 * COUNT(*) FILTER (WHERE e.outcome = 'ok')\n  / NULLIF(COUNT(*) FILTER (WHERE e.outcome IN ('ok', 'tool_error', 'exception')), 0) AS \"Success rate\" FROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "p95 server duration",
+      "gridPos": {
+        "x": 18,
+        "y": 2,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Observed terminal handler duration, not client-perceived latency. Missing duration samples are unavailable, not zero.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ms",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "left",
+        "textMode": "auto",
+        "wideLayout": true,
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms)\n  FILTER (WHERE e.duration_ms IS NOT NULL AND e.outcome IN ('ok', 'tool_error', 'exception')) AS \"p95 server duration\" FROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Activity",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Distinct tool attempts and identified users per UTC day. Intermediate input-required attempts remain attempts; calls without an identity stay out of user counts.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "none",
+            "spanNulls": false,
+            "showPoints": "never",
+            "pointSize": 4,
+            "axisPlacement": "auto",
+            "axisLabel": "",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tool calls"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#635bff"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Active users"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a389"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(e.occurred_at, '1d'),\n  COUNT(*) AS \"Tool calls\",\n  COUNT(DISTINCT (e.project_id, e.subject_hash, e.identity_key_version))\n  FILTER (WHERE e.subject_hash IS NOT NULL) AS \"Active users\"\nFROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Tools",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 14,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Configured aliases only. No arguments, results, or raw errors. Counts include all attempts; success and latency use known terminal results.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Success"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(e.tool_name, '__unknown_tool__') AS \"Tool\",\n  COUNT(*) AS \"Calls\", 100.0 * COUNT(*) FILTER (WHERE e.outcome = 'ok')\n  / NULLIF(COUNT(*) FILTER (WHERE e.outcome IN ('ok', 'tool_error', 'exception')), 0) AS \"Success\", percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms)\n  FILTER (WHERE e.duration_ms IS NOT NULL AND e.outcome IN ('ok', 'tool_error', 'exception')) AS \"p95\"\nFROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'\nGROUP BY 1 ORDER BY \"Calls\" DESC, \"Tool\" LIMIT 20"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Clients",
+      "gridPos": {
+        "x": 14,
+        "y": 14,
+        "w": 10,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Observed client application labels. Client identity is evidence, not verified end-user host identity. A user can appear under several clients in this breakdown.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Success"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(e.client_application, 'unknown') AS \"Client\",\n  COUNT(*) AS \"Calls\", COUNT(DISTINCT (e.project_id, e.subject_hash, e.identity_key_version))\n  FILTER (WHERE e.subject_hash IS NOT NULL) AS \"Active users\", 100.0 * COUNT(*) FILTER (WHERE e.outcome = 'ok')\n  / NULLIF(COUNT(*) FILTER (WHERE e.outcome IN ('ok', 'tool_error', 'exception')), 0) AS \"Success\"\nFROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'\nGROUP BY 1 ORDER BY \"Calls\" DESC, \"Client\" LIMIT 20"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "7-day activation",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 14,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Users who authorized or were first observed during the selected range (see the Cohort filter), grouped by their entry client. Existing users from the start of retained history are excluded. Only cohorts with seven complete days before the range end (or now) enter these bars. The value action comes from the configured dataset definition and is unavailable when none is configured.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {},
+        "minVizWidth": 0,
+        "minVizHeight": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH cutoff AS (\n  SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of\n), in_range AS (\n  SELECT c.*, cutoff.as_of\n  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c\n  WHERE c.cohort_started_at >= $__timeFrom()::timestamptz\n    AND c.cohort_started_at < cutoff.as_of\n    AND c.project_id IN (${project:sqlstring})\n  AND c.server_id IN (${server:sqlstring})\n  AND c.environment IN (${environment:sqlstring})\n  AND COALESCE(c.client_application, 'unknown') IN (${client:sqlstring})\n), selected AS (\n  SELECT * FROM in_range WHERE cohort_kind IN (${cohort:sqlstring})\n), configured AS (\n  SELECT EXISTS (SELECT 1 FROM mcp_analytics.grafana_settings s\n    WHERE s.project_id IN (${project:sqlstring})\n  AND s.server_id IN (${server:sqlstring})\n  AND s.environment IN (${environment:sqlstring})) AS value_configured\n)\nSELECT\n  COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days') AS \"Eligible users\",\n  COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days'\n    AND first_tool_at >= cohort_started_at\n    AND first_tool_at < cohort_started_at + INTERVAL '7 days'\n    AND first_tool_at < as_of) AS \"First tool attempt\",\n  CASE WHEN (SELECT value_configured FROM configured) THEN\n    COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days'\n      AND activated_at < as_of) END AS \"Successful value action\"\nFROM selected"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Week-two return",
+      "gridPos": {
+        "x": 14,
+        "y": 21,
+        "w": 10,
+        "h": 3
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Among activated users with 14 complete follow-up days at the range end (or now), the share returning for another successful value action in [activation + 7 days, activation + 14 days). No eligible denominator, including an unconfigured value action, is shown as unavailable.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "left",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH cutoff AS (\n  SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of\n), in_range AS (\n  SELECT c.*, cutoff.as_of\n  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c\n  WHERE c.cohort_started_at >= $__timeFrom()::timestamptz\n    AND c.cohort_started_at < cutoff.as_of\n    AND c.project_id IN (${project:sqlstring})\n  AND c.server_id IN (${server:sqlstring})\n  AND c.environment IN (${environment:sqlstring})\n  AND COALESCE(c.client_application, 'unknown') IN (${client:sqlstring})\n), selected AS (\n  SELECT * FROM in_range WHERE cohort_kind IN (${cohort:sqlstring})\n), configured AS (\n  SELECT EXISTS (SELECT 1 FROM mcp_analytics.grafana_settings s\n    WHERE s.project_id IN (${project:sqlstring})\n  AND s.server_id IN (${server:sqlstring})\n  AND s.environment IN (${environment:sqlstring})) AS value_configured\n)\nSELECT 100.0 * COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of\n    AND returned_week_two_at < as_of)\n  / NULLIF(COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of), 0)\n  AS \"Week-two return\"\nFROM selected"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Activation window still open",
+      "gridPos": {
+        "x": 14,
+        "y": 24,
+        "w": 10,
+        "h": 3
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Newer cohorts have not had a complete seven-day opportunity to activate. They are pending, not failures. Existing users are not counted.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "left",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH cutoff AS (\n  SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of\n), in_range AS (\n  SELECT c.*, cutoff.as_of\n  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c\n  WHERE c.cohort_started_at >= $__timeFrom()::timestamptz\n    AND c.cohort_started_at < cutoff.as_of\n    AND c.project_id IN (${project:sqlstring})\n  AND c.server_id IN (${server:sqlstring})\n  AND c.environment IN (${environment:sqlstring})\n  AND COALESCE(c.client_application, 'unknown') IN (${client:sqlstring})\n), selected AS (\n  SELECT * FROM in_range WHERE cohort_kind IN (${cohort:sqlstring})\n), configured AS (\n  SELECT EXISTS (SELECT 1 FROM mcp_analytics.grafana_settings s\n    WHERE s.project_id IN (${project:sqlstring})\n  AND s.server_id IN (${server:sqlstring})\n  AND s.environment IN (${environment:sqlstring})) AS value_configured\n)\nSELECT COUNT(*) FILTER (WHERE cohort_started_at > as_of - INTERVAL '7 days') AS \"Pending users\"\nFROM selected"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Coverage & cohort denominators",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mcp-analytics-postgres"
+      },
+      "transparent": true,
+      "description": "Coverage describes observed tool attempts. Existing users were already active when the retained history began, or within the configured window after it; they are excluded from adoption. Adoption denominators describe users who authorized or were first observed in the selected range. Value action states the configured definition for the selected datasets. Missing identity/client evidence is never treated as a new person or silently discarded from usage totals.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#635bff"
+          },
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Identified calls"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Known-client calls"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mcp-analytics-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH cutoff AS (\n  SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of\n), in_range AS (\n  SELECT c.*, cutoff.as_of\n  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c\n  WHERE c.cohort_started_at >= $__timeFrom()::timestamptz\n    AND c.cohort_started_at < cutoff.as_of\n    AND c.project_id IN (${project:sqlstring})\n  AND c.server_id IN (${server:sqlstring})\n  AND c.environment IN (${environment:sqlstring})\n  AND COALESCE(c.client_application, 'unknown') IN (${client:sqlstring})\n), selected AS (\n  SELECT * FROM in_range WHERE cohort_kind IN (${cohort:sqlstring})\n), configured AS (\n  SELECT EXISTS (SELECT 1 FROM mcp_analytics.grafana_settings s\n    WHERE s.project_id IN (${project:sqlstring})\n  AND s.server_id IN (${server:sqlstring})\n  AND s.environment IN (${environment:sqlstring})) AS value_configured\n), calls AS (\n  SELECT e.* FROM mcp_analytics.grafana_events e\nWHERE e.occurred_at >= $__timeFrom()::timestamptz\n  AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)\n  AND e.project_id IN (${project:sqlstring})\n  AND e.server_id IN (${server:sqlstring})\n  AND e.environment IN (${environment:sqlstring})\n  AND COALESCE(e.client_application, 'unknown') IN (${client:sqlstring})\n  AND e.kind = 'tool_call'\n), call_totals AS (\n  SELECT COUNT(*) AS calls,\n    COUNT(*) FILTER (WHERE subject_hash IS NOT NULL) AS identified,\n    COUNT(*) FILTER (WHERE COALESCE(client_application, 'unknown') <> 'unknown') AS known_client\n  FROM calls\n), definitions AS (\n  SELECT CASE WHEN s.value_mode = 'application' THEN 'Application completion'\n    ELSE s.value_tool || ' (tool)' END AS definition\n  FROM mcp_analytics.grafana_settings s\n  WHERE s.project_id IN (${project:sqlstring})\n  AND s.server_id IN (${server:sqlstring})\n  AND s.environment IN (${environment:sqlstring})\n  UNION\n  SELECT 'Not configured' FROM in_range WHERE NOT value_configured\n)\nSELECT\n  100.0 * MAX(identified) / NULLIF(MAX(calls), 0) AS \"Identified calls\",\n  100.0 * MAX(known_client) / NULLIF(MAX(calls), 0) AS \"Known-client calls\",\n  (SELECT COUNT(*) FROM in_range WHERE cohort_kind = 'existing') AS \"Existing users\",\n  COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days') AS \"Activation eligible\",\n  COUNT(*) FILTER (WHERE cohort_started_at > as_of - INTERVAL '7 days') AS \"Activation pending\",\n  COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of) AS \"Retention eligible\",\n  COUNT(*) FILTER (WHERE activated_at < as_of AND activated_at + INTERVAL '14 days' > as_of) AS \"Retention pending\",\n  (SELECT CASE COUNT(*) WHEN 0 THEN 'Not configured' WHEN 1 THEN MIN(definition) ELSE 'Mixed' END\n    FROM definitions) AS \"Value action\"\nFROM call_totals LEFT JOIN selected ON TRUE"
+        }
+      ]
+    }
+  ]
+}

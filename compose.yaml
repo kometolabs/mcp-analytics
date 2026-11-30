@@ -94,7 +94,8 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # The demo variant labels synthetic data; grafana/dashboards is the generic one.
+      - ./grafana/demo:/var/lib/grafana/dashboards:ro
 
   # Runs on a normal `docker compose up`; safe to rerun on an existing volume.
   grafana-setup:

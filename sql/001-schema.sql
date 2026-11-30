@@ -1,4 +1,6 @@
 -- Run as the owner of the isolated analytics database, not the application writer.
+-- Safe to rerun: it creates a new schema or converges an earlier alpha schema
+-- without deleting events. Reapply the roles file afterwards.
 CREATE SCHEMA IF NOT EXISTS mcp_analytics;
 REVOKE ALL ON SCHEMA mcp_analytics FROM PUBLIC;
 
@@ -35,16 +37,42 @@ CREATE INDEX IF NOT EXISTS events_project_time ON mcp_analytics.events (project_
 CREATE INDEX IF NOT EXISTS events_tool_time ON mcp_analytics.events (project_id, server_id, environment, tool_name, occurred_at) WHERE kind = 'tool_call';
 CREATE INDEX IF NOT EXISTS events_subject_time ON mcp_analytics.events (project_id, server_id, environment, subject_hash, identity_key_version, subject_type, occurred_at) WHERE subject_hash IS NOT NULL;
 
--- Treat these definitions as immutable within a dataset in the alpha. Use a new
--- project/server/environment key when choosing a different activation definition.
+-- Treat the value definition as immutable within a dataset in the alpha. Use a
+-- new project/server/environment key when choosing a different definition.
+-- There is no default value action: a dataset without a row reports value
+-- metrics as unavailable. existing_user_days labels tool-call cohort entries
+-- that begin within that many days of the start of retained identified history
+-- as existing users rather than new first-observed cohorts.
 CREATE TABLE IF NOT EXISTS mcp_analytics.project_settings (
   project_id text NOT NULL CHECK (project_id ~ '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$'),
   server_id text NOT NULL CHECK (server_id ~ '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$'),
   environment text NOT NULL CHECK (environment ~ '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$'),
-  value_tool text NOT NULL DEFAULT 'create_report' CHECK (value_tool ~ '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$'),
+  value_tool text CHECK (value_tool ~ '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$'),
   value_mode text NOT NULL DEFAULT 'tool' CHECK (value_mode IN ('tool', 'application')),
-  PRIMARY KEY (project_id, server_id, environment)
+  existing_user_days integer NOT NULL DEFAULT 14 CHECK (existing_user_days BETWEEN 0 AND 365),
+  PRIMARY KEY (project_id, server_id, environment),
+  CONSTRAINT project_settings_value_definition CHECK (value_mode = 'application' OR value_tool IS NOT NULL)
 );
+
+-- Converge an earlier alpha table: remove the demo value-action default and add
+-- the existing-user window. Existing rows keep their explicit definitions.
+ALTER TABLE mcp_analytics.project_settings
+  ALTER COLUMN value_tool DROP DEFAULT,
+  ALTER COLUMN value_tool DROP NOT NULL,
+  ADD COLUMN IF NOT EXISTS existing_user_days integer NOT NULL DEFAULT 14
+    CHECK (existing_user_days BETWEEN 0 AND 365);
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+    WHERE conrelid = 'mcp_analytics.project_settings'::regclass
+      AND conname = 'project_settings_value_definition'
+  ) THEN
+    ALTER TABLE mcp_analytics.project_settings ADD CONSTRAINT project_settings_value_definition
+      CHECK (value_mode = 'application' OR value_tool IS NOT NULL);
+  END IF;
+END
+$migration$;
 
 -- Deliberately list approved columns rather than exposing future table fields.
 CREATE OR REPLACE VIEW mcp_analytics.grafana_events WITH (security_barrier = true) AS
@@ -53,11 +81,28 @@ SELECT schema_version, event_id, project_id, server_id, environment, occurred_at
   identity_key_version, subject_type, client_application, source_tag, operation_hash
 FROM mcp_analytics.events;
 
+-- Lets the report state which value definition is in use.
+CREATE OR REPLACE VIEW mcp_analytics.grafana_settings WITH (security_barrier = true) AS
+SELECT project_id, server_id, environment, value_mode, value_tool, existing_user_days
+FROM mcp_analytics.project_settings;
+
 -- Define and restrict the function atomically, including when this file is run
 -- by psql without an outer transaction. Only the approved cohort columns leave
 -- this owner-executed function; callers retain no access to the base tables.
 DO $migration$
+DECLARE
+  procedure regprocedure := to_regprocedure('mcp_analytics.subject_cohorts_at(timestamptz)');
 BEGIN
+  -- CREATE OR REPLACE cannot change a result type. Recreate an earlier alpha
+  -- function together with its dependent view; the roles file restores grants.
+  IF procedure IS NOT NULL AND pg_catalog.pg_get_function_result(procedure) <> 'TABLE(project_id text, '
+      'server_id text, environment text, subject_hash text, identity_key_version text, subject_type text, '
+      'cohort_started_at timestamp with time zone, cohort_kind text, client_application text, source_tag text, '
+      'first_tool_at timestamp with time zone, activated_at timestamp with time zone, '
+      'returned_week_two_at timestamp with time zone, returned_week_two boolean, value_configured boolean)' THEN
+    DROP VIEW IF EXISTS mcp_analytics.subject_cohorts;
+    DROP FUNCTION mcp_analytics.subject_cohorts_at(timestamptz);
+  END IF;
   EXECUTE $definition$
 CREATE OR REPLACE FUNCTION mcp_analytics.subject_cohorts_at(cutoff_at timestamptz)
 RETURNS TABLE (
@@ -65,33 +110,53 @@ RETURNS TABLE (
   identity_key_version text, subject_type text, cohort_started_at timestamptz,
   cohort_kind text, client_application text, source_tag text,
   first_tool_at timestamptz, activated_at timestamptz,
-  returned_week_two_at timestamptz, returned_week_two boolean
+  returned_week_two_at timestamptz, returned_week_two boolean,
+  value_configured boolean
 )
 LANGUAGE sql STABLE STRICT SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
 WITH entry AS (
+  -- The earliest retained authorization or tool call starts the cohort. On equal
+  -- timestamps an authorization wins, so a later grant never re-dates a cohort.
   SELECT DISTINCT ON (project_id, server_id, environment, subject_hash, identity_key_version, subject_type)
     project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
-    occurred_at AS cohort_started_at,
-    CASE WHEN kind = 'authorization' THEN 'authorization' ELSE 'first_observed' END AS cohort_kind,
-    client_application, source_tag
+    occurred_at AS cohort_started_at, kind AS entry_kind, client_application, source_tag
   FROM mcp_analytics.events
   WHERE subject_hash IS NOT NULL AND kind IN ('authorization', 'tool_call')
     AND occurred_at < cutoff_at
   ORDER BY project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
-    CASE WHEN kind = 'authorization' THEN 0 ELSE 1 END, occurred_at, event_id
+    occurred_at, CASE WHEN kind = 'authorization' THEN 0 ELSE 1 END, event_id
+), history AS (
+  -- Retained identified history starts at the earliest entry in each identity
+  -- scope. It moves after retention purges and restarts after key rotation.
+  SELECT project_id, server_id, environment, identity_key_version,
+    MIN(cohort_started_at) AS history_started_at
+  FROM entry
+  GROUP BY project_id, server_id, environment, identity_key_version
 ), cohort AS (
-  SELECT e.*, COALESCE(s.value_tool, 'create_report') AS value_tool,
-    COALESCE(s.value_mode, 'tool') AS value_mode
+  SELECT e.project_id, e.server_id, e.environment, e.subject_hash, e.identity_key_version,
+    e.subject_type, e.cohort_started_at, e.client_application, e.source_tag,
+    CASE
+      WHEN e.entry_kind = 'authorization' THEN 'authorization'
+      -- Users active since installation or since the retained history began
+      -- are an existing population, not newly observed users.
+      WHEN e.cohort_started_at < h.history_started_at
+        + COALESCE(s.existing_user_days, 14) * INTERVAL '1 day' THEN 'existing'
+      ELSE 'first_observed'
+    END AS cohort_kind,
+    s.value_tool, s.value_mode, (s.project_id IS NOT NULL) AS value_configured
   FROM entry e
-  LEFT JOIN mcp_analytics.project_settings s USING (project_id, server_id, environment)
+  JOIN history h USING (project_id, server_id, environment, identity_key_version)
+  LEFT JOIN mcp_analytics.project_settings s
+    ON s.project_id = e.project_id AND s.server_id = e.server_id AND s.environment = e.environment
 )
 SELECT c.project_id, c.server_id, c.environment, c.subject_hash, c.identity_key_version,
   c.subject_type, c.cohort_started_at, c.cohort_kind, c.client_application, c.source_tag,
   first_tool.first_tool_at, activation.activated_at,
   repeat_use.returned_week_two_at,
-  (repeat_use.returned_week_two_at IS NOT NULL) AS returned_week_two
+  (repeat_use.returned_week_two_at IS NOT NULL) AS returned_week_two,
+  c.value_configured
 FROM cohort c
 LEFT JOIN LATERAL (
   SELECT MIN(t.occurred_at) AS first_tool_at
@@ -102,6 +167,7 @@ LEFT JOIN LATERAL (
     AND t.occurred_at >= c.cohort_started_at
     AND t.occurred_at < cutoff_at
 ) first_tool ON true
+-- An unconfigured dataset has no value definition and never activates.
 LEFT JOIN LATERAL (
   SELECT MIN(v.occurred_at) AS activated_at
   FROM mcp_analytics.events v
@@ -128,12 +194,11 @@ LEFT JOIN LATERAL (
 $function$
   $definition$;
   REVOKE ALL ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz) FROM PUBLIC;
+  -- Keep the existing current-state view/API. Historical reports call the same
+  -- canonical logic with their selected exclusive end time.
+  CREATE OR REPLACE VIEW mcp_analytics.subject_cohorts WITH (security_barrier = true) AS
+  SELECT * FROM mcp_analytics.subject_cohorts_at(CURRENT_TIMESTAMP);
 END
 $migration$;
-
--- Keep the existing current-state view/API. Historical reports call the same
--- canonical logic with their selected exclusive end time.
-CREATE OR REPLACE VIEW mcp_analytics.subject_cohorts WITH (security_barrier = true) AS
-SELECT * FROM mcp_analytics.subject_cohorts_at(CURRENT_TIMESTAMP);
 
 REVOKE ALL ON ALL TABLES IN SCHEMA mcp_analytics FROM PUBLIC;

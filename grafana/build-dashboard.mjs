@@ -1,24 +1,32 @@
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 
 // Dashboard JSON is generated from this file so the queries stay reviewable.
 const datasource = { type: 'grafana-postgresql-datasource', uid: 'mcp-analytics-postgres' };
-const scope = (alias = 'e') => `${alias}.project_id IN (\${project:sqlstring})
+const datasets = (alias) => `${alias}.project_id IN (\${project:sqlstring})
   AND ${alias}.server_id IN (\${server:sqlstring})
-  AND ${alias}.environment IN (\${environment:sqlstring})
+  AND ${alias}.environment IN (\${environment:sqlstring})`;
+const scope = (alias = 'e') => `${datasets(alias)}
   AND COALESCE(${alias}.client_application, 'unknown') IN (\${client:sqlstring})`;
 const events = `FROM mcp_analytics.grafana_events e
 WHERE e.occurred_at >= $__timeFrom()::timestamptz
   AND e.occurred_at < LEAST(NOW(), $__timeTo()::timestamptz)
   AND ${scope()}
   AND e.kind = 'tool_call'`;
+// Existing users entered before the retained history window closed. They are
+// counted in coverage only; the Cohort variable offers the two new-user kinds.
 const cohorts = `WITH cutoff AS (
   SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of
-), selected AS (
+), in_range AS (
   SELECT c.*, cutoff.as_of
   FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c
   WHERE c.cohort_started_at >= $__timeFrom()::timestamptz
     AND c.cohort_started_at < cutoff.as_of
     AND ${scope('c')}
+), selected AS (
+  SELECT * FROM in_range WHERE cohort_kind IN (\${cohort:sqlstring})
+), configured AS (
+  SELECT EXISTS (SELECT 1 FROM mcp_analytics.grafana_settings s
+    WHERE ${datasets('s')}) AS value_configured
 )`;
 const target = (rawSql, format = 'table') => ({
   refId: 'A', datasource, editorMode: 'code', format, rawQuery: true, rawSql,
@@ -58,8 +66,9 @@ const successRate = `100.0 * COUNT(*) FILTER (WHERE e.outcome = 'ok')
 const duration = `percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms)
   FILTER (WHERE e.duration_ms IS NOT NULL AND e.outcome IN ('ok', 'tool_error', 'exception'))`;
 
+const HEADER = '## MCP analytics · ${project:text} · ${server:text}';
 const header = panel('text', '', { x: 0, y: 0, w: 24, h: 2 }, undefined,
-  { mode: 'markdown', content: '## MCP analytics · Synthetic demo' });
+  { mode: 'markdown', content: HEADER });
 
 const trend = panel('timeseries', 'Activity', { x: 0, y: 6, w: 24, h: 8 },
   `SELECT $__timeGroupAlias(e.occurred_at, '1d'),
@@ -89,14 +98,15 @@ SELECT
     AND first_tool_at >= cohort_started_at
     AND first_tool_at < cohort_started_at + INTERVAL '7 days'
     AND first_tool_at < as_of) AS "First tool attempt",
-  COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days'
-    AND activated_at < as_of) AS "Successful value action"
+  CASE WHEN (SELECT value_configured FROM configured) THEN
+    COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days'
+      AND activated_at < as_of) END AS "Successful value action"
 FROM selected`,
   { orientation: 'horizontal', displayMode: 'basic', showUnfilled: true,
     reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
     text: {}, minVizWidth: 0, minVizHeight: 10 },
   { unit: 'short', decimals: 0, min: 0 },
-  'Users first observed during the selected range, grouped by their entry client. Only cohorts with seven complete days before the range end (or now) enter these bars. Value action comes from the configured server definition.');
+  'Users who authorized or were first observed during the selected range (see the Cohort filter), grouped by their entry client. Existing users from the start of retained history are excluded. Only cohorts with seven complete days before the range end (or now) enter these bars. The value action comes from the configured dataset definition and is unavailable when none is configured.');
 
 const retention = panel('stat', 'Week-two return', { x: 14, y: 21, w: 10, h: 3 },
   `${cohorts}
@@ -107,14 +117,14 @@ SELECT 100.0 * COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of
 FROM selected`,
   { reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false }, colorMode: 'none', graphMode: 'none', textMode: 'auto', justifyMode: 'left', wideLayout: true },
   { unit: 'percent', decimals: 1, min: 0, max: 100 },
-  'Among activated users with 14 complete follow-up days at the range end (or now), the share returning for another successful value action in [activation + 7 days, activation + 14 days). No eligible denominator is shown as unavailable.');
+  'Among activated users with 14 complete follow-up days at the range end (or now), the share returning for another successful value action in [activation + 7 days, activation + 14 days). No eligible denominator, including an unconfigured value action, is shown as unavailable.');
 const pending = panel('stat', 'Activation window still open', { x: 14, y: 24, w: 10, h: 3 },
   `${cohorts}
 SELECT COUNT(*) FILTER (WHERE cohort_started_at > as_of - INTERVAL '7 days') AS "Pending users"
 FROM selected`,
   { reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false }, colorMode: 'none', graphMode: 'none', textMode: 'auto', justifyMode: 'left', wideLayout: true },
   { unit: 'short', decimals: 0 },
-  'Newer cohorts have not had a complete seven-day opportunity to activate. They are pending, not failures.');
+  'Newer cohorts have not had a complete seven-day opportunity to activate. They are pending, not failures. Existing users are not counted.');
 
 const coverage = numericTable('Coverage & cohort denominators', { x: 0, y: 27, w: 24, h: 4 },
   `${cohorts}, calls AS (
@@ -124,16 +134,26 @@ const coverage = numericTable('Coverage & cohort denominators', { x: 0, y: 27, w
     COUNT(*) FILTER (WHERE subject_hash IS NOT NULL) AS identified,
     COUNT(*) FILTER (WHERE COALESCE(client_application, 'unknown') <> 'unknown') AS known_client
   FROM calls
+), definitions AS (
+  SELECT CASE WHEN s.value_mode = 'application' THEN 'Application completion'
+    ELSE s.value_tool || ' (tool)' END AS definition
+  FROM mcp_analytics.grafana_settings s
+  WHERE ${datasets('s')}
+  UNION
+  SELECT 'Not configured' FROM in_range WHERE NOT value_configured
 )
 SELECT
   100.0 * MAX(identified) / NULLIF(MAX(calls), 0) AS "Identified calls",
   100.0 * MAX(known_client) / NULLIF(MAX(calls), 0) AS "Known-client calls",
+  (SELECT COUNT(*) FROM in_range WHERE cohort_kind = 'existing') AS "Existing users",
   COUNT(*) FILTER (WHERE cohort_started_at <= as_of - INTERVAL '7 days') AS "Activation eligible",
   COUNT(*) FILTER (WHERE cohort_started_at > as_of - INTERVAL '7 days') AS "Activation pending",
   COUNT(*) FILTER (WHERE activated_at + INTERVAL '14 days' <= as_of) AS "Retention eligible",
-  COUNT(*) FILTER (WHERE activated_at < as_of AND activated_at + INTERVAL '14 days' > as_of) AS "Retention pending"
+  COUNT(*) FILTER (WHERE activated_at < as_of AND activated_at + INTERVAL '14 days' > as_of) AS "Retention pending",
+  (SELECT CASE COUNT(*) WHEN 0 THEN 'Not configured' WHEN 1 THEN MIN(definition) ELSE 'Mixed' END
+    FROM definitions) AS "Value action"
 FROM call_totals LEFT JOIN selected ON TRUE`,
-  'Coverage describes observed tool attempts. Adoption denominators describe users first observed in the selected range. Missing identity/client evidence is never treated as a new person or silently discarded from usage totals.');
+  'Coverage describes observed tool attempts. Existing users were already active when the retained history began, or within the configured window after it; they are excluded from adoption. Adoption denominators describe users who authorized or were first observed in the selected range. Value action states the configured definition for the selected datasets. Missing identity/client evidence is never treated as a new person or silently discarded from usage totals.');
 coverage.fieldConfig.overrides = ['Identified calls', 'Known-client calls'].map(name => ({
   matcher: { id: 'byName', options: name }, properties: [{ id: 'unit', value: 'percent' }, { id: 'decimals', value: 1 }],
 }));
@@ -143,11 +163,23 @@ const variable = (name, label, query) => ({
   refresh: 1, sort: 1, hide: 0, multi: true, includeAll: true,
   allValue: null, options: [], current: { selected: true, text: ['All'], value: ['$__all'] },
 });
+const cohortKinds = [['Authorization', 'authorization'], ['First observed', 'first_observed']];
+// A static filter for the adoption panels only; usage panels ignore it.
+const cohortVariable = {
+  name: 'cohort', label: 'Cohort', type: 'custom',
+  query: cohortKinds.map(([text, value]) => `${text} : ${value}`).join(', '),
+  hide: 0, multi: true, includeAll: true, allValue: null, skipUrlSync: false,
+  current: { selected: true, text: ['All'], value: ['$__all'] },
+  options: [{ selected: true, text: 'All', value: '$__all' },
+    ...cohortKinds.map(([text, value]) => ({ selected: false, text, value }))],
+};
+
+const DEMO_LABEL = 'Synthetic demo';
 
 export const dashboard = {
   id: null, uid: 'mcp-analytics-overview', title: 'MCP analytics',
-  description: 'A single-page, metadata-only MCP analytics overview. This installation uses synthetic demo data.',
-  tags: ['mcp-analytics', 'synthetic-demo'], editable: false,
+  description: 'A single-page, metadata-only MCP analytics overview.',
+  tags: ['mcp-analytics'], editable: false,
   graphTooltip: 1, schemaVersion: 40, version: 1,
   timezone: 'utc', weekStart: 'monday', refresh: '30s',
   time: { from: 'now-30d', to: 'now' }, timepicker: { refresh_intervals: ['30s', '1m', '5m', '15m'] },
@@ -157,6 +189,7 @@ export const dashboard = {
     variable('server', 'Server', 'SELECT DISTINCT server_id FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) ORDER BY 1'),
     variable('environment', 'Environment', 'SELECT DISTINCT environment FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) ORDER BY 1'),
     variable('client', 'Client', "SELECT DISTINCT COALESCE(client_application, 'unknown') FROM mcp_analytics.grafana_events WHERE project_id IN (${project:sqlstring}) AND server_id IN (${server:sqlstring}) AND environment IN (${environment:sqlstring}) ORDER BY 1"),
+    cohortVariable,
   ] },
   panels: [
     header,
@@ -177,6 +210,19 @@ GROUP BY 1 ORDER BY "Calls" DESC, "Client" LIMIT 20`, 'Observed client applicati
   ],
 };
 
+// The demo variant keeps the UID and every query; it only labels synthetic data.
+export const demoDashboard = {
+  ...dashboard,
+  description: `${dashboard.description} This installation uses synthetic demo data.`,
+  tags: [...dashboard.tags, 'synthetic-demo'],
+  panels: dashboard.panels.map(item => item === header
+    ? { ...header, options: { ...header.options, content: `${HEADER} · ${DEMO_LABEL}` } } : item),
+};
+
 if (process.argv[1] === new URL(import.meta.url).pathname) {
+  // Generic dashboard for existing Grafana installations.
   await writeFile(new URL('./dashboards/overview.json', import.meta.url), `${JSON.stringify(dashboard, null, 2)}\n`);
+  // Mounted by the synthetic Compose demo.
+  await mkdir(new URL('./demo/', import.meta.url), { recursive: true });
+  await writeFile(new URL('./demo/overview.json', import.meta.url), `${JSON.stringify(demoDashboard, null, 2)}\n`);
 }

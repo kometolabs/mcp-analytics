@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { verifyStandalone } from '../examples/demo/dist/verify.js';
 import { serveDemo, exerciseFetch } from '../examples/demo/dist/server.js';
-import { dashboard } from '../grafana/build-dashboard.mjs';
+import { dashboard, demoDashboard } from '../grafana/build-dashboard.mjs';
 
 test('synthetic MCP → public SDK → OTLP receiver → PostgreSQL → all dashboard queries', { timeout: 60_000 }, async () => {
   const result = await verifyStandalone();
@@ -27,6 +27,19 @@ test('one provisioned dashboard stays in sync with its reviewed source', async (
       assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'panels must not overlap');
     }
   }
+});
+
+test('generic and demo dashboards differ only by the synthetic-data label', async () => {
+  const artifact = JSON.parse(await readFile(new URL('../grafana/demo/overview.json', import.meta.url), 'utf8'));
+  assert.deepEqual(artifact, JSON.parse(JSON.stringify(demoDashboard)));
+  assert.equal(demoDashboard.uid, dashboard.uid);
+  assert.equal(dashboard.panels[0].options.content, '## MCP analytics · ${project:text} · ${server:text}');
+  assert.equal(demoDashboard.panels[0].options.content, `${dashboard.panels[0].options.content} · Synthetic demo`);
+  assert.ok(!JSON.stringify(dashboard).toLowerCase().includes('synthetic'), 'the generic dashboard has no demo labels');
+  assert.deepEqual(demoDashboard.tags, [...dashboard.tags, 'synthetic-demo']);
+  const strip = value => ({ ...value, description: undefined, tags: undefined,
+    panels: value.panels.map(panel => panel.type === 'text' ? { ...panel, options: undefined } : panel) });
+  assert.deepEqual(strip(demoDashboard), strip(dashboard), 'panels, queries, and variables must be identical');
 });
 
 test('localhost MCP transport works and rejects cross-origin requests', async (t) => {

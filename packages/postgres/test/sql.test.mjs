@@ -36,6 +36,12 @@ function event(overrides = {}) {
 }
 
 async function rows(sql, params) { return (await db.query(sql, params)).rows; }
+async function configure({ days = 0, tool = 'create_report', mode = 'tool', projectId = 'demo', serverId = 'demo-server', environment = 'demo' } = {}) {
+  await db.query(`INSERT INTO mcp_analytics.project_settings
+    (project_id, server_id, environment, value_tool, value_mode, existing_user_days) VALUES ($1, $2, $3, $4, $5, $6)`,
+  [projectId, serverId, environment, tool, mode, days]);
+}
+const iso = value => value && new Date(value).toISOString();
 
 test('schema can be applied again without losing data', async () => {
   await sink([event()]);
@@ -51,6 +57,7 @@ test('committed batch retries do not inflate canonical counts', async () => {
 });
 
 test('cohort entry freezes auth client/source and retention uses half-open windows', async () => {
+  await configure();
   await sink([
     event({ kind: 'authorization' }),
     event({ toolName: 'search_documents', occurredAt: '2026-11-01T01:00:00.000Z', clientApplication: 'chatgpt', sourceTag: 'other' }),
@@ -70,6 +77,7 @@ test('cohort entry freezes auth client/source and retention uses half-open windo
 });
 
 test('value calls exactly seven days after entry do not activate', async () => {
+  await configure();
   await sink([
     event({ kind: 'authorization' }),
     event({ occurredAt: '2026-11-08T00:00:00.000Z' }),
@@ -78,6 +86,7 @@ test('value calls exactly seven days after entry do not activate', async () => {
 });
 
 test('week-two returns exclude calls before day seven and exactly on day fourteen', async () => {
+  await configure();
   await sink([
     event({ kind: 'authorization' }),
     event({ occurredAt: '2026-11-03T00:00:00.000Z' }),
@@ -90,6 +99,7 @@ test('week-two returns exclude calls before day seven and exactly on day fourtee
 });
 
 test('intermediate and failed tool results do not count as activation', async () => {
+  await configure();
   await sink([
     event({ kind: 'authorization' }),
     event({ outcome: 'input_required', occurredAt: '2026-11-02T00:00:00.000Z' }),
@@ -102,6 +112,7 @@ test('intermediate and failed tool results do not count as activation', async ()
 });
 
 test('first observed cohorts preserve unknown client and isolate identity scopes', async () => {
+  await configure();
   await sink([
     event({ toolName: 'search_documents', clientApplication: undefined }),
     event({ environment: 'test', occurredAt: '2026-11-02T00:00:00.000Z' }),
@@ -116,6 +127,55 @@ test('first observed cohorts preserve unknown client and isolate identity scopes
   assert.equal(original.cohort_kind, 'first_observed');
   assert.equal(original.client_application, 'unknown');
   assert.equal(original.activated_at, null);
+});
+
+test('cohort entry is the earliest event; authorization wins only on an equal timestamp', async () => {
+  await configure();
+  await sink([
+    event({ toolName: 'search_documents', clientApplication: 'claude', sourceTag: undefined }),
+    event({ kind: 'authorization', clientApplication: 'chatgpt', occurredAt: '2026-11-20T00:00:00.000Z' }),
+    event({ subjectHash: 'b'.repeat(64), toolName: 'search_documents', clientApplication: 'claude', occurredAt: '2026-11-05T00:00:00.000Z' }),
+    event({ subjectHash: 'b'.repeat(64), kind: 'authorization', clientApplication: 'cursor', occurredAt: '2026-11-05T00:00:00.000Z' }),
+  ]);
+  const cohorts = await rows('SELECT * FROM mcp_analytics.subject_cohorts ORDER BY subject_hash');
+  assert.deepEqual(cohorts.map(c => [c.cohort_kind, iso(c.cohort_started_at), c.client_application, c.source_tag]), [
+    ['first_observed', '2026-11-01T00:00:00.000Z', 'claude', null],
+    ['authorization', '2026-11-05T00:00:00.000Z', 'cursor', 'directory'],
+  ]);
+});
+
+test('without settings the 14-day existing-user window applies and value metrics are unconfigured', async () => {
+  const subject = letter => ({ subjectHash: letter.repeat(64) });
+  await sink([
+    event({ ...subject('a'), occurredAt: '2026-11-01T00:00:00.000Z' }),
+    event({ ...subject('b'), occurredAt: '2026-11-14T23:59:59.999Z' }),
+    event({ ...subject('c'), occurredAt: '2026-11-15T00:00:00.000Z' }),
+    event({ ...subject('d'), kind: 'authorization', occurredAt: '2026-11-02T00:00:00.000Z' }),
+    event({ ...subject('d'), occurredAt: '2026-11-03T00:00:00.000Z' }),
+    // A separate key version has its own retained history and window.
+    event({ ...subject('c'), identityKeyVersion: 'v2', occurredAt: '2026-11-20T00:00:00.000Z' }),
+  ]);
+  const cohorts = await rows('SELECT * FROM mcp_analytics.subject_cohorts ORDER BY subject_hash, identity_key_version');
+  assert.deepEqual(cohorts.map(c => [c.subject_hash[0], c.identity_key_version, c.cohort_kind]), [
+    ['a', 'v1', 'existing'], ['b', 'v1', 'existing'], ['c', 'v1', 'first_observed'],
+    ['c', 'v2', 'existing'], ['d', 'v1', 'authorization'],
+  ]);
+  assert.ok(cohorts.every(c => c.value_configured === false && c.activated_at === null));
+  await configure({ days: 0 });
+  const configured = await rows('SELECT cohort_kind, value_configured, activated_at FROM mcp_analytics.subject_cohorts');
+  assert.ok(configured.every(c => c.value_configured === true && c.cohort_kind !== 'existing'));
+  assert.equal(configured.filter(c => c.activated_at !== null).length, 5);
+});
+
+test('settings require an explicit value definition and a bounded existing-user window', async () => {
+  for (const sql of [
+    "INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment) VALUES ('demo','demo-server','demo')",
+    "INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment,value_tool,existing_user_days) VALUES ('demo','demo-server','demo','create_report',366)",
+    "INSERT INTO mcp_analytics.project_settings(project_id,server_id,environment,value_tool,existing_user_days) VALUES ('demo','demo-server','demo','create_report',-1)",
+  ]) await assert.rejects(db.exec(sql), error => error.code === '23514');
+  await configure({ tool: null, mode: 'application', days: 365 });
+  assert.deepEqual(await rows('SELECT value_tool, value_mode, existing_user_days FROM mcp_analytics.project_settings'),
+    [{ value_tool: null, value_mode: 'application', existing_user_days: 365 }]);
 });
 
 test('unidentified calls stay out of subject funnels', async () => {
@@ -139,13 +199,17 @@ test('application mode requires an explicit value-completion milestone', async (
 
 test('reader can query only approved views and cannot write', async () => {
   await sink([event()]);
+  await configure({ days: 7 });
   await db.exec('SET ROLE mcp_reader');
   assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.grafana_events'))[0].n, 1);
   assert.equal((await rows('SELECT count(*)::int AS n FROM mcp_analytics.subject_cohorts'))[0].n, 1);
+  assert.deepEqual(await rows('SELECT * FROM mcp_analytics.grafana_settings'), [{ project_id: 'demo', server_id: 'demo-server',
+    environment: 'demo', value_mode: 'tool', value_tool: 'create_report', existing_user_days: 7 }]);
   for (const sql of [
     'SELECT * FROM mcp_analytics.events',
     'SELECT * FROM mcp_analytics.project_settings',
     'DELETE FROM mcp_analytics.events',
+    "UPDATE mcp_analytics.grafana_settings SET existing_user_days = 0",
     'CREATE TABLE mcp_analytics.extra(id int)',
   ]) await assert.rejects(db.exec(sql), (error) => error.code === '42501');
 });
@@ -161,6 +225,7 @@ test('writer may insert and deduplicate but cannot read analytics rows or mutate
 });
 
 test('historical cohort function is restricted and cannot be redirected through the search path', async () => {
+  await configure();
   await sink([event({ toolName: 'search_documents', occurredAt: '2026-11-01T00:00:00.000Z' }),
     event({ kind: 'authorization', clientApplication: 'chatgpt', occurredAt: '2026-11-20T00:00:00.000Z' })]);
   const permissions = await rows(`SELECT
@@ -172,9 +237,10 @@ test('historical cohort function is restricted and cannot be redirected through 
   const [historical] = await rows("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-15T00:00:00Z')");
   assert.equal(historical.cohort_kind, 'first_observed');
   assert.equal(historical.client_application, 'claude');
+  // The later authorization does not re-date the earlier first-observed cohort.
   const [current] = await rows("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z')");
-  assert.equal(current.cohort_kind, 'authorization');
-  assert.equal(current.client_application, 'chatgpt');
+  assert.equal(current.cohort_kind, 'first_observed');
+  assert.equal(current.client_application, 'claude');
   await assert.rejects(db.exec('SELECT * FROM mcp_analytics.events'), error => error.code === '42501');
   await db.exec('RESET ROLE; SET search_path = public; DROP TABLE pg_temp.events; SET ROLE mcp_writer');
   await assert.rejects(db.exec("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z')"), error => error.code === '42501');

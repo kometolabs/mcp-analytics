@@ -4,9 +4,17 @@ const DAY = 86_400_000;
 export const FROM = '2020-01-01T00:00:00.000Z';
 export const TO = '2020-02-01T00:00:00.000Z';
 export const SELECTION = { project: ['reconciliation'], server: ['fixture-mcp'], environment: ['test'] };
-export const SETTINGS = `INSERT INTO mcp_analytics.project_settings
-  (project_id,server_id,environment,value_tool,value_mode)
-  VALUES ('reconciliation','fixture-mcp','test','create_report','tool')`;
+// The ledger predates the existing-user window, so the baseline dataset sets it
+// to zero days. Cases that exercise the window configure it explicitly.
+export const DATASET = { project: 'reconciliation', server: 'fixture-mcp', environment: 'test',
+  tool: 'create_report', mode: 'tool', days: 0 };
+const literal = value => value === null ? 'NULL' : typeof value === 'number' ? String(value) : `'${value.replaceAll("'", "''")}'`;
+export function settingsSql(rows) {
+  return `INSERT INTO mcp_analytics.project_settings
+  (project_id,server_id,environment,value_tool,value_mode,existing_user_days)
+  VALUES ${rows.map(row => `(${[row.project, row.server, row.environment, row.tool, row.mode, row.days].map(literal).join(',')})`).join(', ')}`;
+}
+export const SETTINGS = settingsSql([DATASET]);
 
 export function fixture() {
   let sequence = 0;
@@ -43,8 +51,11 @@ export function fixture() {
 }
 
 const table = (columns, rows) => rows.map(values => Object.fromEntries(columns.map((key, index) => [key, values[index]])));
+// coverage lists identified %, known-client %, and the four adoption
+// denominators; existing users and the value-action label are separate.
 export function report({ users = 0, calls = 0, success = null, p95 = null, activity = [], tools = [], clients = [],
-  activation = [0, 0, 0], retention = null, pending = 0, coverage = [null, null, 0, 0, 0, 0] } = {}) {
+  activation = [0, 0, 0], retention = null, pending = 0, coverage = [null, null, 0, 0, 0, 0],
+  existing = 0, value = 'create_report (tool)' } = {}) {
   return {
     'Active users': [{ 'Active users': users }], 'Tool calls': [{ 'Tool calls': calls }],
     'Success rate': [{ 'Success rate': success }], 'p95 server duration': [{ 'p95 server duration': p95 }],
@@ -54,8 +65,9 @@ export function report({ users = 0, calls = 0, success = null, p95 = null, activ
     '7-day activation': table(['Eligible users', 'First tool attempt', 'Successful value action'], [activation]),
     'Week-two return': [{ 'Week-two return': retention }],
     'Activation window still open': [{ 'Pending users': pending }],
-    'Coverage & cohort denominators': table(['Identified calls', 'Known-client calls', 'Activation eligible',
-      'Activation pending', 'Retention eligible', 'Retention pending'], [coverage]),
+    'Coverage & cohort denominators': table(['Identified calls', 'Known-client calls', 'Existing users',
+      'Activation eligible', 'Activation pending', 'Retention eligible', 'Retention pending', 'Value action'],
+    [[coverage[0], coverage[1], existing, ...coverage.slice(2), value]]),
   };
 }
 
@@ -122,7 +134,8 @@ export const CASES = [
     clients: [['claude', 1, 0, 100], ['unknown', 1, 0, 0]], coverage: [0, 50, 0, 0, 0, 0],
   }) },
   { name: 'empty client returns zero counts and unavailable rates', client: "unmatched'client", expected: report() },
-  { name: 'empty project selection cannot leak another project', selection: { project: ['empty-project'] }, expected: report() },
+  { name: 'empty project selection cannot leak another project', selection: { project: ['empty-project'] },
+    expected: report({ activation: [0, 0, null], value: 'Not configured' }) },
   { name: 'a range before any event is empty', from: '2019-12-01T00:00:00.000Z', to: FROM, expected: report() },
   { name: 'retention becomes eligible exactly after fourteen complete days', to: '2020-01-31T00:00:00.000Z', expected: report(FULL) },
   { name: 'one millisecond before retention maturity remains pending', to: '2020-01-30T23:59:59.999Z', expected: report({
@@ -140,6 +153,7 @@ export const CASES = [
   }) },
   { name: 'key versions and multi-server/environment selections preserve identity scopes',
     selection: { server: ['fixture-mcp', 'second-mcp'], environment: ['test', 'second'] },
+    settings: [DATASET, { ...DATASET, server: 'second-mcp' }, { ...DATASET, environment: 'second' }],
     events: f => [f.value('A', '01', 10), f.value('A', '01', 20, 'ok', 'claude', { identityKeyVersion: 'v2' }),
       f.value('A', '01', 30, 'ok', 'claude', { serverId: 'second-mcp' }),
       f.value('A', '01', 40, 'ok', 'claude', { environment: 'second' })],
@@ -155,18 +169,20 @@ export const CASES = [
       tools: [['search_documents', 2, 100, 19.5]], clients: [['claude', 2, 2, 100]], pending: 2, coverage: [100, 100, 0, 2, 0, 0] }),
   },
   { name: 'multi-project selection isolates the same subject and event IDs', selection: { project: ['reconciliation', 'second-project'] },
+    settings: [DATASET, { ...DATASET, project: 'second-project' }],
     events: f => { const first = f.value('A', '01', 10); return [first, { ...first, projectId: 'second-project', durationMs: 20 }]; },
     expected: report({ users: 2, calls: 2, success: 100, p95: 19.5, activity: [['01', 2, 2]],
       tools: [['create_report', 2, 100, 19.5]], clients: [['claude', 2, 2, 100]],
       activation: [2, 2, 2], retention: 0, coverage: [100, 100, 2, 0, 2, 0] }),
   },
-  { name: 'application completion drives adoption without inflating tool counts', application: true,
+  { name: 'application completion drives adoption without inflating tool counts',
+    settings: [{ ...DATASET, tool: null, mode: 'application' }],
     events: f => [f.auth('A', '01', 'claude'), f.value('A', '02', 10),
       f.event('A', '03', { kind: 'value_completed', clientApplication: 'claude' }),
       f.event('A', '10', { kind: 'value_completed', clientApplication: 'cursor' })],
     expected: report({ users: 1, calls: 1, success: 100, p95: 10, activity: [['02', 1, 1]],
       tools: [['create_report', 1, 100, 10]], clients: [['claude', 1, 1, 100]],
-      activation: [1, 1, 1], retention: 100, coverage: [100, 100, 1, 0, 1, 0] }),
+      activation: [1, 1, 1], retention: 100, coverage: [100, 100, 1, 0, 1, 0], value: 'Application completion' }),
   },
   { name: 'an activation exactly at the historical cutoff is still unobserved', to: '2020-01-05T00:00:00.000Z',
     events: f => [f.auth('A', '01', 'claude'), f.value('A', '05', 10)],
@@ -177,6 +193,51 @@ export const CASES = [
     expected: report({ users: 1, calls: 1, success: 100, p95: 10, activity: [['01', 1, 1]],
       tools: [['search_documents', 1, 100, 10]], clients: [['unknown', 1, 1, 100]],
       activation: [1, 1, 0], coverage: [100, 0, 1, 0, 0, 0] }),
+  },
+  { name: 'later authorization does not re-date an existing first-observed cohort',
+    events: f => [f.search('A', '01', 10, 'ok', 'unknown'), f.auth('A', '20', 'claude'), f.value('A', '21', 20)],
+    expected: report({ users: 1, calls: 2, success: 100, p95: 19.5, activity: [['01', 1, 1], ['21', 1, 1]],
+      tools: [['create_report', 1, 100, 20], ['search_documents', 1, 100, 10]],
+      clients: [['claude', 1, 1, 100], ['unknown', 1, 1, 100]],
+      activation: [1, 1, 0], coverage: [100, 50, 1, 0, 0, 0] }),
+  },
+  { name: 'Cohort filter: authorization cohorts only', selection: { cohort: ['authorization'] }, expected: report({
+    ...FULL, activation: [5, 4, 3], retention: 100 * 2 / 3, coverage: [100 * 20 / 22, 100 * 19 / 22, 5, 1, 3, 1],
+  }) },
+  { name: 'Cohort filter: first-observed cohorts only', selection: { cohort: ['first_observed'] }, expected: report({
+    ...FULL, activation: [2, 2, 1], retention: 100, pending: 0, coverage: [100 * 20 / 22, 100 * 19 / 22, 2, 0, 1, 0],
+  }) },
+  { name: 'existing users inside the installation window leave adoption', settings: [{ ...DATASET, days: 14 }],
+    events: f => [f.search('A', '01', 10),
+      f.search('B', '14', 20, 'ok', 'claude', { occurredAt: '2020-01-14T23:59:59.999Z' }),
+      f.search('C', '15', 30), f.value('C', '16', 40),
+      f.auth('D', '03', 'claude'), f.value('D', '04', 50), f.value('D', '12', 60)],
+    expected: report({ users: 4, calls: 6, success: 100, p95: 57.5,
+      activity: [['01', 1, 1], ['04', 1, 1], ['12', 1, 1], ['14', 1, 1], ['15', 1, 1], ['16', 1, 1]],
+      tools: [['create_report', 3, 100, 59], ['search_documents', 3, 100, 29]], clients: [['claude', 6, 4, 100]],
+      activation: [2, 2, 2], retention: 50, coverage: [100, 100, 2, 0, 2, 0], existing: 2 }),
+  },
+  { name: 'key rotation starts a new existing-user window', settings: [{ ...DATASET, days: 14 }],
+    events: f => [f.search('A', '01', 10), f.search('A', '20', 20, 'ok', 'claude', { identityKeyVersion: 'v2' }),
+      f.search('B', '22', 30, 'ok', 'claude', { identityKeyVersion: 'v2' }),
+      f.value('B', '23', 40, 'ok', 'claude', { identityKeyVersion: 'v2' }), f.search('C', '18', 50)],
+    expected: report({ users: 4, calls: 5, success: 100, p95: 48,
+      activity: [['01', 1, 1], ['18', 1, 1], ['20', 1, 1], ['22', 1, 1], ['23', 1, 1]],
+      tools: [['search_documents', 4, 100, 47], ['create_report', 1, 100, 40]], clients: [['claude', 5, 4, 100]],
+      activation: [1, 1, 0], coverage: [100, 100, 1, 0, 0, 0], existing: 3 }),
+  },
+  { name: 'unconfigured value action is unavailable, not zero', settings: [], expected: report({
+    ...FULL, activation: [6, 5, null], retention: null, coverage: [100 * 20 / 22, 100 * 19 / 22, 6, 1, 0, 0],
+    existing: 1, value: 'Not configured',
+  }) },
+  { name: 'different value definitions in one selection are labelled mixed',
+    selection: { server: ['fixture-mcp', 'second-mcp'] },
+    settings: [DATASET, { ...DATASET, server: 'second-mcp', tool: null, mode: 'application' }],
+    events: f => [f.value('A', '01', 10), f.value('B', '02', 20, 'ok', 'claude', { serverId: 'second-mcp' }),
+      f.event('B', '03', { kind: 'value_completed', clientApplication: 'claude', serverId: 'second-mcp' })],
+    expected: report({ users: 2, calls: 2, success: 100, p95: 19.5, activity: [['01', 1, 1], ['02', 1, 1]],
+      tools: [['create_report', 2, 100, 19.5]], clients: [['claude', 2, 2, 100]],
+      activation: [2, 2, 2], retention: 0, coverage: [100, 100, 2, 0, 2, 0], value: 'Mixed' }),
   },
   { name: 'future range end is capped at the actual observation time', to: new Date(Date.now() + 2 * 365 * DAY).toISOString(),
     events: f => [f.search('A', '01', 10), f.value('B', '01', 900, 'ok', 'claude', {
@@ -193,6 +254,20 @@ export const LATE_VALUE = report({ ...FULL, users: 8, calls: 23, success: 100 * 
   clients: [['claude', 7, 3, 100], ['cursor', 7, 4, 50], ['chatgpt', 6, 3, 100 * 4 / 6], ['unknown', 3, 2, 50]],
   activation: [7, 7, 5], retention: 60, coverage: [100 * 21 / 23, 100 * 20 / 23, 7, 1, 5, 1],
 });
+
+// Retention purge: history start moves from Jan 1 to Jan 11 (settings: 14 days).
+export const PURGE_SETTINGS = [{ ...DATASET, days: 14 }];
+export const PURGE_CUTOFF = '2020-01-10T00:00:00.000Z';
+export const purgeEvents = f => [f.search('A', '01', 10), f.value('A', '12', 20), f.value('A', '24', 30),
+  f.search('B', '11', 40), f.value('B', '13', 50), f.search('C', '26', 60), f.search('D', '20', 70)];
+export const BEFORE_PURGE = report({ users: 4, calls: 7, success: 100, p95: 67,
+  activity: [['01', 1, 1], ['11', 1, 1], ['12', 1, 1], ['13', 1, 1], ['20', 1, 1], ['24', 1, 1], ['26', 1, 1]],
+  tools: [['search_documents', 4, 100, 68.5], ['create_report', 3, 100, 48]], clients: [['claude', 7, 4, 100]],
+  activation: [1, 1, 0], pending: 1, coverage: [100, 100, 1, 1, 0, 0], existing: 2 });
+export const AFTER_PURGE = report({ users: 4, calls: 6, success: 100, p95: 67.5,
+  activity: [['11', 1, 1], ['12', 1, 1], ['13', 1, 1], ['20', 1, 1], ['24', 1, 1], ['26', 1, 1]],
+  tools: [['create_report', 3, 100, 48], ['search_documents', 3, 100, 69]], clients: [['claude', 6, 4, 100]],
+  pending: 1, coverage: [100, 100, 0, 1, 0, 0], existing: 3 });
 
 export const LATE_CLAUDE = report({ ...CLAUDE,
   activation: [3, 3, 2], retention: 50, coverage: [100 * 6 / 7, 100, 3, 1, 2, 1],

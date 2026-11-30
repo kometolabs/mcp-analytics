@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { dashboard } from '../../grafana/build-dashboard.mjs';
 import { expandDashboardQuery, interpolateDashboardVariables } from '../../examples/demo/dist/verify.js';
 import { createPostgresSink } from '../../packages/postgres/dist/index.js';
-import { CASES, FROM, FULL, LATE_CLAUDE, LATE_VALUE, SELECTION, SETTINGS, TO, fixture, report } from '../fixtures/dashboard.mjs';
+import { AFTER_PURGE, BEFORE_PURGE, CASES, DATASET, FROM, FULL, LATE_CLAUDE, LATE_VALUE, PURGE_CUTOFF,
+  PURGE_SETTINGS, SELECTION, TO, fixture, purgeEvents, report, settingsSql } from '../fixtures/dashboard.mjs';
 
 export const panels = dashboard.panels.filter(panel => panel.targets?.some(target => target.rawSql));
 
@@ -38,11 +39,21 @@ export async function checkPanels(query, scenario, expected = scenario.expected)
   } finally { await query('RESET ROLE'); }
 }
 
+export async function configure(query, scenario) {
+  const rows = scenario.settings ?? [DATASET];
+  if (rows.length > 0) await query(settingsSql(rows));
+}
+
+// Simulates the retention job for the fixture project only; the deployment
+// database also holds synthetic demo events that must survive.
+export async function purgeFixture(query, before) {
+  await query("DELETE FROM mcp_analytics.events WHERE project_id = 'reconciliation' AND occurred_at < $1::timestamptz", [before]);
+}
+
 export async function withFixture(query, scenario, work) {
   await query('BEGIN');
   try {
-    await query(SETTINGS);
-    if (scenario.application) await query("UPDATE mcp_analytics.project_settings SET value_mode='application' WHERE project_id='reconciliation'");
+    await configure(query, scenario);
     const f = fixture();
     const sink = createPostgresSink(query);
     const batch = scenario.events ? scenario.events(f) : f.base;
@@ -73,10 +84,23 @@ export async function reconcileLateEvents(query) {
   });
 }
 
+export async function reconcileRetentionPurge(query) {
+  const scenario = { name: 'retention purge moves the existing-user window', settings: PURGE_SETTINGS, events: purgeEvents };
+  await withFixture(query, scenario, async () => {
+    await checkPanels(query, scenario, BEFORE_PURGE);
+    await purgeFixture(query, PURGE_CUTOFF);
+    await checkPanels(query, scenario, AFTER_PURGE);
+  });
+}
+
+// Late events check four states; the purge checks two.
+const STAGED_STATES = 6;
+
 export async function reconcileDashboard(query) {
   for (const scenario of CASES) await reconcileCase(query, scenario);
   await reconcileLateEvents(query);
-  return { scenarios: CASES.length + 4, queries: (CASES.length + 4) * panels.length };
+  await reconcileRetentionPurge(query);
+  return { scenarios: CASES.length + STAGED_STATES, queries: (CASES.length + STAGED_STATES) * panels.length };
 }
 
 /** Also exercise Grafana's PostgreSQL macro expansion and returned data frames. */
@@ -117,8 +141,7 @@ export async function reconcileGrafana(query, request, inspectBrowser) {
   try {
     for (const scenario of CASES) {
       await reset();
-      await query(SETTINGS);
-      if (scenario.application) await query("UPDATE mcp_analytics.project_settings SET value_mode='application' WHERE project_id='reconciliation'");
+      await configure(query, scenario);
       const f = fixture();
       const batch = scenario.events ? scenario.events(f) : f.base;
       await sink(batch);
@@ -126,7 +149,7 @@ export async function reconcileGrafana(query, request, inspectBrowser) {
       await check(scenario);
     }
     await reset();
-    await query(SETTINGS);
+    await configure(query, {});
     const f = fixture();
     await sink(f.base);
     const name = 'late delivery through Grafana';
@@ -139,7 +162,13 @@ export async function reconcileGrafana(query, request, inspectBrowser) {
     await sink([f.auth('D', '19', 'claude')]);
     await check({ name, client: 'claude', expected: LATE_CLAUDE });
     await reset();
-    await query(SETTINGS);
+    await configure(query, { settings: PURGE_SETTINGS });
+    await sink(purgeEvents(fixture()));
+    await check({ name: 'retention purge through Grafana', expected: BEFORE_PURGE });
+    await purgeFixture(query, PURGE_CUTOFF);
+    await check({ name: 'retention purge through Grafana', expected: AFTER_PURGE });
+    await reset();
+    await configure(query, {});
     await sink(fixture().base);
     if (inspectBrowser) await inspectBrowser();
   } finally {

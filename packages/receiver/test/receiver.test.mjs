@@ -256,3 +256,21 @@ test('Node HTTP adapter accepts an OTLP request and shuts down', async t => {
     assert.deepEqual(stored, [fixture]);
   } finally { await receiver.close(); }
 });
+
+test('receiver CLI requires a project and names invalid variables without echoing values', async () => {
+  const { startReceiverFromEnv, ReceiverConfigurationError } = await import('../dist/cli.js');
+  const secret = 'PRIVATE value with spaces';
+  await assert.rejects(startReceiverFromEnv({}), error => {
+    assert.ok(error instanceof ReceiverConfigurationError);
+    assert.deepEqual(error.problems, ['ANALYTICS_PROJECT_ID is required', 'ANALYTICS_WRITE_KEY is required']);
+    return true;
+  });
+  await assert.rejects(startReceiverFromEnv({ ANALYTICS_PROJECT_ID: secret, ANALYTICS_WRITE_KEY: secret,
+    ANALYTICS_PORT: secret, ANALYTICS_DATABASE_URL: `mysql://${secret}`, PGPORT: secret }), error => {
+    assert.ok(error instanceof ReceiverConfigurationError);
+    assert.deepEqual(error.problems.map(problem => problem.split(' ')[0]),
+      ['ANALYTICS_PROJECT_ID', 'ANALYTICS_WRITE_KEY', 'ANALYTICS_PORT', 'ANALYTICS_DATABASE_URL', 'PGPORT']);
+    assert.ok(!error.message.includes('PRIVATE') && !error.message.includes('mysql'));
+    return true;
+  });
+});

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { CASES } from './fixtures/dashboard.mjs';
-import { panels, reconcileCase, reconcileLateEvents } from './helpers/dashboard-reconciliation.mjs';
+import { panels, reconcileCase, reconcileLateEvents, reconcileRetentionPurge } from './helpers/dashboard-reconciliation.mjs';
 
 let db;
 before(async () => {
@@ -17,6 +17,9 @@ for (const scenario of CASES) test(`dashboard reconciliation: ${scenario.name}`,
 });
 test('dashboard reconciliation: late events update values once and preserve cohort attribution', async () => {
   await reconcileLateEvents((sql, values) => db.query(sql, values));
+});
+test('dashboard reconciliation: retention purge moves the existing-user window', async () => {
+  await reconcileRetentionPurge((sql, values) => db.query(sql, values));
 });
 
 test('dashboard presentation preserves units, rounding, nulls, and explicit last-value reduction', () => {
