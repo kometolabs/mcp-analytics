@@ -12,7 +12,9 @@ const sink = createPostgresSink((text, values) => pool.query(text, values));
 // Pass sink to createAnalytics from @mcp-analytics/sdk.
 ```
 
-Apply `sql/001-schema.sql` as the database owner. A batch uses one parameterized
+Apply the schema and roles as the database owner, most simply with
+`mcp-analytics-admin migrate` from `@mcp-analytics/receiver` (or
+`migrateSchema` below). A batch uses one parameterized
 INSERT and resolves after its transaction commits when the supplied connection is
 in autocommit mode. If the application supplies a connection already inside a
 transaction, it owns that transaction's commit and must not treat the sink's
@@ -31,7 +33,8 @@ await operatorPool.query(schema);
 
 Build and pack the SDK and adapter, then install both `.tgz` files together.
 `pnpm test:packages` verifies the packed dependency metadata, clean TypeScript
-and runtime imports, and byte-for-byte inclusion of these SQL files.
+and runtime imports, byte-for-byte inclusion of these SQL files, and the
+`LICENSE` and `NOTICE` files.
 
 `(project_id, event_id)` uniqueness makes repeated delivery idempotent. Tool
 requests retried by an MCP client remain separate observations with separate IDs.
@@ -49,11 +52,13 @@ already active at installation, after a retention purge, or after key rotation.
 They are excluded from adoption metrics. Keep `existing_user_days + 7` below
 the raw-event retention period, or no first-observed cohort can mature.
 
-There is no default value action. Insert a `project_settings` row per
-project/server/environment with `value_tool` (successful calls of that tool) or
-`value_mode = 'application'` (explicit `value_completed` events). Without a row,
-value metrics are unavailable rather than zero. Keep the definition immutable
-within a dataset; create a new server/environment key for a changed definition.
+There is no default value action. Each project/server/environment needs a
+`project_settings` row with `value_tool` (successful calls of that tool) or
+`value_mode = 'application'` (explicit `value_completed` events); create it with
+`mcp-analytics-admin configure` or `configureDataset`. Without a row, value
+metrics are unavailable rather than zero. The definition is immutable within a
+dataset: both refuse to change it, and only `existing_user_days` can be updated.
+Create a new server/environment key for a changed definition.
 Seven-day activation and week-two retention are half-open windows.
 
 Reports call `mcp_analytics.subject_cohorts_at(cutoff, projects, servers,
@@ -79,15 +84,40 @@ delete events. Neither role should own the schema or be a superuser.
 Reapply both SQL files when upgrading an existing installation. The schema file
 converges an earlier alpha schema without deleting events: it removes the old
 value-action default, adds `existing_user_days`, and recreates changed cohort
-functions; the roles file restores the reader grants. The demo command
-`pnpm demo:migrate` does this. Independent dashboard-value checks and the
+functions; the roles file restores the reader grants. The schema file records
+its version (currently 2; the first, unversioned alpha counts as 1) in the
+one-row `mcp_analytics.schema_info` table, which neither role can read, and
+refuses to run over a newer schema. `mcp-analytics-admin migrate` and the demo's
+`pnpm demo:migrate` apply both files in one transaction. Independent dashboard-value checks and the
 hand-calculated fixture ledger are described in the repository's
 `docs/dashboard-reconciliation.md`.
 
 Operators use `purgeEventsBefore(query, cutoff)` for retention and
 `deleteSubjectEvents(query, { projectId, subjectHash, identityKeyVersion? })` for
-deletion. Both need an owner/operator connection. Stop new collection and drain
+deletion. Both need an owner/operator connection and resolve to the number of
+deleted events when the driver reports it (`rowCount` in `pg`).
+`mcp-analytics-admin` wraps them as `retention` and `forget-subject`. Stop new collection and drain
 or discard outstanding SDK batches before deleting a subject, otherwise a late
 retry can reinsert an old event. Views contain no stored rollups and reflect
 deletion immediately. Backup expiry and restoring deletion records remain
 operator responsibilities.
+
+## Owner operations
+
+These take a query function on one owner session (`client.query`, not a pool),
+because `migrateSchema` runs a transaction. They still need no `pg` dependency.
+
+```ts
+import { configureDataset, migrateSchema, readSchemaVersion } from '@mcp-analytics/postgres';
+
+const query = (text, values) => client.query(text, values);
+await migrateSchema(query);            // { from: 1, to: 2 }; null for a new database
+await configureDataset(query, { projectId: 'my-product', serverId: 'docs-mcp',
+  environment: 'production', mode: 'tool', valueTool: 'create_report' });
+await readSchemaVersion(query);        // 2
+```
+
+`configureDataset` resolves to `created`, `unchanged`, or `updated` (only the
+existing-user window changed) and throws `DefinitionChangeError` for a different
+value definition. `SCHEMA_VERSION` is the version the packaged schema file
+installs.

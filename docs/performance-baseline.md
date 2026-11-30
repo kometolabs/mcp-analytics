@@ -5,7 +5,7 @@ contain source hashes, environment settings, round/panel samples, CPU/memory/WAL
 measurements, and every budget result. This is a local reference measurement,
 not a production SLA or a maximum-capacity claim.
 
-Run started `2026-11-30T15:59:35.990Z` against commit `4bbff77` plus the working-tree changes fingerprinted in JSON (review-fix phases 1-5, including the cohort query rewrite). **All seven fixed budgets passed.** The 100,000-event full refresh, which exceeded the 2.5-second target in the first baseline (5.15 s), now peaks at 1.53 s, including a concurrent 500-events/s burst.
+Run started `2026-11-30T18:59:04.387Z` against commit `f2e0f28` (review-fix phases 1-6) with only documentation edits uncommitted; the JSON fingerprints the measured sources. **All seven fixed budgets passed.** The 100,000-event full refresh, which exceeded the 2.5-second target in the first baseline (5.15 s), peaks at 1.56 s, including a concurrent 500-events/s burst. The previous recording (`4bbff77` plus phase 5, 15:59 UTC the same day) peaked at 1.53 s; phase 6 did not change the measured SQL or delivery path.
 
 Host: AMD Ryzen 7 7730U with Radeon Graphics, 16 available logical CPUs, 38.6 GiB RAM. Host Node v26.13.0; receiver Node v26.13.1; PostgreSQL 18.7. PostgreSQL used `shared_buffers=128MB`, `work_mem=4MB`, and `fsync`, `synchronous_commit`, and JIT enabled. The container quotas below do not reserve dedicated host cores.
 
@@ -14,33 +14,33 @@ Host: AMD Ryzen 7 7730U with Radeon Graphics, 16 available logical CPUs, 38.6 Gi
 | Added SDK p95, ms | 0.02 | ≤ 1.00 | Pass |
 | Blocked-exporter call p95, ms | 0.02 | ≤ 1.00 | Pass |
 | Retained overflow queue heap, MiB | 0.57 | ≤ 8.00 | Pass |
-| Single-batch OTLP events/s, worst trial | 6,910.67 | ≥ 500.00 | Pass |
-| OTLP batch p95, worst trial, ms | 45.27 | ≤ 250.00 | Pass |
-| Warm SQL panel p95, worst dataset, ms | 404.90 | ≤ 1,000.00 | Pass |
-| Full SQL refresh, worst static/mixed sample, ms | 1,533.71 | ≤ 2,500.00 | Pass |
+| Single-batch OTLP events/s, worst trial | 5,528.63 | ≥ 500.00 | Pass |
+| OTLP batch p95, worst trial, ms | 77.25 | ≤ 250.00 | Pass |
+| Warm SQL panel p95, worst dataset, ms | 408.47 | ≤ 1,000.00 | Pass |
+| Full SQL refresh, worst static/mixed sample, ms | 1,556.37 | ≤ 2,500.00 | Pass |
 
 Budgets were set before the first measurement and have not been changed. All normal delivery workloads assert committed counts and zero SDK drops. The blocked-exporter scenario deliberately exercises drop limits.
 
-**Host conditions differed between runs.** Panels whose SQL did not change ran 11-45% faster at 100,000 events than in the first baseline (ratios 0.55-0.89), and ingestion was faster too, so part of every improvement below comes from a quieter host. The cohort query change was therefore measured separately in alternating runs in one session (see [Cohort query change](#cohort-query-change)). Compare numbers across runs only with that in mind.
+**Host conditions differ between runs.** Against the first baseline, panels whose SQL did not change ran 11-45% faster at 100,000 events in the phase 5 recording, so part of every improvement below comes from a quieter host; the cohort query change was therefore measured separately in alternating runs in one session (see [Cohort query change](#cohort-query-change)). Against the phase 5 recording, this run's query timings are within about 5%, while OTLP ingestion is slower (worst single-batch trial 5,529 against 6,911 events/s, worst batch p95 77 against 45 ms) with an unchanged delivery path, which points to host load. Compare numbers across runs only with that in mind.
 
 ### SDK with real OTLP delivery
 
 | Rate | Mode | Handler p95, ms | Process CPU, % of one core | RSS after GC, MiB | Peak queued events |
 |---:|---|---:|---:|---:|---:|
-| 100/s | Baseline | 0.02 | 2.22 | 58.39 | - |
-| 100/s | SDK | 0.40 | 6.78 | 82.14 | 108 |
-| 500/s | Baseline | 0.01 | 4.95 | 60.53 | - |
-| 500/s | SDK | 0.31 | 15.28 | 110.51 | 536 |
+| 100/s | Baseline | 0.02 | 1.94 | 58.09 | - |
+| 100/s | SDK | 0.39 | 6.18 | 81.97 | 109 |
+| 500/s | Baseline | 0.01 | 4.18 | 60.49 | - |
+| 500/s | SDK | 0.27 | 14.21 | 107.28 | 536 |
 
-The SDK rows include the process cost of JSON OTLP export, HTTP, and timers. CPU percentages describe average consumed CPU over each short run. RSS includes the Node runtime and native/cached allocations; it is not the retained queue size. Both paced SDK runs ended with zero queued events, drops, retries, and sink errors. SDK CPU at 500/s fell from 42.84% in the first baseline; most of that comes from full-batch flushing (phase 4.4: about 26 requests instead of about 700 for the same paced load), the rest from host conditions.
+The SDK rows include the process cost of JSON OTLP export, HTTP, and timers. CPU percentages describe average consumed CPU over each short run. RSS includes the Node runtime and native/cached allocations; it is not the retained queue size. Both paced SDK runs ended with zero queued events, drops, retries, and sink errors. SDK CPU at 500/s is 14.21%, down from 42.84% in the first baseline; most of that comes from full-batch flushing (phase 4.4: about 26 requests instead of about 700 for the same paced load), the rest from host conditions.
 
 ### Committed ingestion
 
 | Method | Events/s range, 3 trials | Worst batch p95, ms | Median receiver CPU, ms / 10k | Median PostgreSQL CPU, ms / 10k | WAL range, MiB / 10k |
 |---|---:|---:|---:|---:|---:|
-| direct-postgres | 13,246-13,719 | 8.67 | 31 | 505 | 8.3-8.3 |
-| otlp-json-1 | 6,911-7,881 | 18.13 | 618 | 544 | 8.3-8.3 |
-| otlp-json-4 | 18,435-20,374 | 45.27 | 544 | 547 | 8.3-8.3 |
+| direct-postgres | 10,228-13,060 | 14.63 | 164 | 478 | 8.3-8.3 |
+| otlp-json-1 | 5,529-7,130 | 19.96 | 647 | 546 | 8.3-8.3 |
+| otlp-json-4 | 12,750-19,220 | 77.25 | 544 | 589 | 8.3-8.3 |
 
 Cgroup CPU includes service health checks and measurement commands; receiver CPU in the direct-adapter baseline is background activity. The ingestion path did not change in a way that explains the roughly threefold difference from the first baseline; treat it as host variation.
 
@@ -48,16 +48,16 @@ Cgroup CPU includes service health checks and measurement commands; receiver CPU
 
 | Retained events / subjects | Slowest panel p95, ms | Full refresh p95, ms | Full refresh max, ms | Table + indexes, MiB |
 |---:|---:|---:|---:|---:|
-| 1,000 / 100 | 3.97 | 14.78 | 15.95 | 0.59 |
-| 10,000 / 1,000 | 37.51 | 112.72 | 114.50 | 4.77 |
-| 100,000 / 10,000 | 404.90 | 1,493.54 | 1,501.69 | 46.88 |
+| 1,000 / 100 | 3.92 | 14.17 | 15.30 | 0.59 |
+| 10,000 / 1,000 | 38.17 | 107.49 | 107.62 | 4.76 |
+| 100,000 / 10,000 | 408.47 | 1,488.29 | 1,491.78 | 46.87 |
 
 | Starting → final events during writes | Production | Refresh p95 / max, ms | Refreshes fully during production | SDK drops / retries / sink errors |
 |---:|---|---:|---:|---:|
-| 10,000 → 15,000 | 500/s × 10 s | 109.55 / 112.38 | 3/3 | 0 / 0 / 0 |
-| 100,000 → 115,000 | 500/s × 30 s | 1,530.48 / 1,533.71 | 3/3 | 0 / 0 / 0 |
+| 10,000 → 15,000 | 500/s × 10 s | 102.30 / 106.01 | 3/3 | 0 / 0 / 0 |
+| 100,000 → 115,000 | 500/s × 30 s | 1,553.75 / 1,556.37 | 3/3 | 0 / 0 / 0 |
 
-At 100,000 events the four cohort panels still dominate refresh cost (isolated p95 361-405 ms, first baseline 790-843 ms); the next slowest are Active users, Activity, and Clients (232-247 ms). The cohort panels no longer write temporary files. The three distinct-user panels still do (about 1,000 temporary blocks each), because counting distinct identities sorts with the default 4 MiB `work_mem`. Per-panel plan timings/buffers and cgroup resource readings are included in JSON.
+At 100,000 events the four cohort panels still dominate refresh cost (isolated p95 354-408 ms, first baseline 790-843 ms); the next slowest are Active users, Activity, and Clients (229-254 ms). The cohort panels no longer write temporary files. The three distinct-user panels still do (1,005-1,115 temporary blocks each), because counting distinct identities sorts with the default 4 MiB `work_mem`. Per-panel plan timings/buffers and cgroup resource readings are included in JSON.
 
 ### Cohort query change
 
@@ -132,7 +132,7 @@ CPU values are consumed CPU time, not wall time or a reserved core count.
 
 On this resource profile and the default 30-second refresh interval, **100,000
 total retained events** (10,000 identified users) stay within the fast-dashboard
-target with about 40% headroom; 10,000 events refresh in about 0.1 s. The host
+target with nearly 40% headroom; 10,000 events refresh in about 0.1 s. The host
 was quieter than during the first baseline, so expect slower numbers under load.
 Measure the installation's own dimensions and load before relying on a larger
 envelope. Cohort cost grows with identified events and users per selected dataset:
@@ -150,8 +150,8 @@ for the cohort panels: it made their sort slower on this host.
 The first baseline exposed a false `sinkErrors` count when a healthy delivery
 reached the caller's shorter flush deadline. The SDK distinguishes that deadline
 from the write attempt's original sink deadline; a regression test covers it.
-All 154 tests passed at the time of the run. The isolated deployment and browser
-checks were rerun after it and pass.
+All 164 tests, the package check, and the isolated deployment and browser checks
+passed against the same code as this run.
 
 ## Reproduce
 

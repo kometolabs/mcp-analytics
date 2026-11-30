@@ -53,7 +53,10 @@ storage failures and overload return 503 with `Retry-After: 1`.
 
 ## CLI configuration
 
-Build the workspace, then run `node packages/receiver/dist/cli.js` with:
+The package installs two commands: `mcp-analytics-receiver` (this service) and
+`mcp-analytics-admin` (owner tasks, below). In this repository, build the
+workspace and run `node packages/receiver/dist/cli.js`. Configure the receiver
+with:
 
 - `ANALYTICS_WRITE_KEY`: required visible ASCII token of at least 16 characters.
   Use an alphanumeric/base64url token for compatibility with the SDK.
@@ -78,9 +81,10 @@ line has the status, a count, and a short hint (for example 401 "check the write
 key", 403 "check ANALYTICS_PROJECT_ID and the sender projectId"). Request bodies,
 keys, and event values are never logged.
 
-The CLI uses a restricted writer role and assumes the operator has applied the
-schema and grants. It does not migrate schema using ordinary writer credentials.
-The supplied Compose deployment provides the schema and database services.
+The receiver uses a restricted writer role and assumes the owner has applied
+the schema and grants with `mcp-analytics-admin migrate`. It never migrates with
+writer credentials. The supplied Compose deployment provides the schema and
+database services.
 
 From the repository root, run `docker compose up -d --build --wait receiver`
 after migration. To run the CLI on the host alongside the MCP demo, use
@@ -99,7 +103,52 @@ The supplied [Collector setup](../../otel/README.md) and optional Compose profil
 provide a pinned forwarding configuration. The complete event-name/attribute
 mapping is documented in the SDK's [OTLP profile](../sdk/OTLP.md).
 
-`pnpm test:deployment` builds and starts a separate Compose project with random
-localhost ports and disposable volumes. It exercises the real Collector,
-PostgreSQL, service restarts, SDK shutdown, backup/restore with deletion
-reapplication, and Grafana provisioning, then removes its own resources.
+## Admin CLI
+
+`mcp-analytics-admin` connects as the database owner with `ADMIN_DATABASE_URL`
+or the standard `PG*` variables, on one session. It prints neither credentials
+nor event data; database errors become a generic message. Help and argument
+errors need no database. Exit codes: 0 success, 1 failure, 2 usage error.
+
+```sh
+mcp-analytics-admin migrate
+mcp-analytics-admin configure --project my-product --server docs-mcp --environment production \
+  --value-tool create_report            # or --application; [--existing-user-days 14]
+mcp-analytics-admin retention --days 30
+mcp-analytics-admin forget-subject --project my-product --subject-hash <64 hex> >> deletions.jsonl
+mcp-analytics-admin reapply-deletions deletions.jsonl   # after restoring a backup
+```
+
+- `migrate` applies the packaged schema and roles in one transaction, reports
+  the schema version (for example `version 2 (was 1)`), and refuses a newer
+  schema. Roles are created NOLOGIN; enable login and set passwords yourself.
+- `configure` creates a dataset's value definition. A definition cannot change;
+  rerunning with the same one is harmless, and only `--existing-user-days` (0-365,
+  default 14) can be updated. It warns when that window plus the 7-day activation
+  window reaches `--retention-days` (default 30), because no first-observed cohort
+  could then complete activation before its events are purged.
+- `retention` deletes events older than `--days` (default 30). It is not
+  scheduled; run it from your own scheduler.
+- `forget-subject` deletes one user's events in a project, optionally only for
+  `--key-version`. With `--issuer I --id ID [--tenant T] [--type user|account|service]`
+  instead of `--subject-hash`, it hashes the identity with
+  `ANALYTICS_IDENTITY_SECRET`, exactly as the SDK does. It writes one JSON
+  deletion record to stdout, containing only the project, the hash, the key
+  version, and the time, and its summary to stderr. Keep the records with your
+  backups.
+- `reapply-deletions` replays saved records after a restore. It checks every line
+  before deleting anything.
+
+Stop collection and let outstanding SDK batches settle before deleting a
+subject, or a late retry can reinsert an event. The same commands are available
+in-process as `runAdmin(argv, { query })` from `@mcp-analytics/receiver/admin`;
+`pnpm demo:migrate` and `pnpm demo:retention` use it.
+
+## Verification
+
+`pnpm test:packages` packs this package, installs it offline in a clean project
+with its dependencies, and runs both commands. `pnpm test:deployment` builds and
+starts a separate Compose project with random localhost ports and disposable
+volumes. It exercises the real Collector, PostgreSQL, service restarts, SDK
+shutdown, every admin command (including deletion reapplication on a restored
+backup), and Grafana provisioning, then removes its own resources.

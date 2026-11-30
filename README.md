@@ -22,7 +22,7 @@ pnpm test
 pnpm test:packages
 ```
 
-The tests cover metadata validation, handler behavior, the MCP adapter against a real `McpServer`, diagnostics and configuration errors, queue/retry limits, OTLP JSON/Protobuf/gzip, authentication and ingestion limits, receiver rejection logging, SQL permissions, cohort classification, deletion, retention boundaries, Viewer account setup, and the synthetic end-to-end path. Package verification packs the SDK and adapter, installs the tarballs offline in clean temporary consumers outside the workspace, and checks runtime/TypeScript imports and shipped SQL assets.
+The tests cover metadata validation, handler behavior, the MCP adapter against a real `McpServer` and in the second example server, diagnostics and configuration errors, queue/retry limits, OTLP JSON/Protobuf/gzip, authentication and ingestion limits, receiver rejection logging, SQL permissions, schema versioning, cohort classification, deletion, retention boundaries, every admin CLI command, Viewer account setup, and the synthetic end-to-end path. Package verification packs the SDK, adapter, and receiver, installs the tarballs offline in clean temporary consumers outside the workspace, and checks runtime/TypeScript imports, shipped SQL assets, both receiver commands, and the `LICENSE` and `NOTICE` files.
 
 `pnpm test:dashboard` runs the focused dashboard reconciliation checks. The
 [fixture ledger](docs/dashboard-reconciliation.md) records independently
@@ -65,7 +65,7 @@ pnpm demo:exercise
 
 The page refreshes every 30 seconds. The server supports Streamable HTTP on `http://127.0.0.1:4318/mcp`, including modern `2026-07-28` requests. Its fictional identity headers are a demo convenience, not authentication. It must remain localhost-only. Header and tool input contents are not exported into analytics.
 
-Seeding and live calls send OTLP/HTTP JSON to `ANALYTICS_OTLP_ENDPOINT` with `ANALYTICS_WRITE_KEY`. The receiver validates the project and writes using its internal database credentials. The demo's operator connection is used only by migration and retention commands.
+Seeding and live calls send OTLP/HTTP JSON to `ANALYTICS_OTLP_ENDPOINT` with `ANALYTICS_WRITE_KEY`. The receiver validates the project and writes using its internal database credentials. The demo's operator connection is used only by migration and retention, which run `mcp-analytics-admin` (see [Operations](#operations)).
 
 Seeding twice on the same UTC day is idempotent. Seeding on another day adds another explicitly fictional cohort dataset; use a fresh demo volume for a fresh history if needed. Stop services without deleting their data with:
 
@@ -125,9 +125,9 @@ analytics.recordMilestone('authorization', {
 await analytics.close({ timeoutMs: 2000 });
 ```
 
-`existingHandler`, `verifiedSubjectFrom`, and verified identity resolution belong to your application. The application needs no database driver or database credentials. Delivery and configuration problems (a rejected write key or project, unknown tools or clients, a missing identity secret) are reported through `onDiagnostic`, or once each as a process warning when no callback is supplied. Invalid configuration names the failing field, never its value. The demo and receiver keep their own `ANALYTICS_*` variables; the `MCP_ANALYTICS_*` prefix avoids collisions inside host applications. A custom `sink` callback remains available for advanced integrations and tests. See the [SDK contract and defaults](packages/sdk/README.md), [OTLP profile](packages/sdk/OTLP.md), [receiver](packages/receiver/README.md), and [synthetic server](examples/demo/src/server.ts).
+A complete small stdio server is in [examples/minimal-server](examples/minimal-server/README.md). `existingHandler`, `verifiedSubjectFrom`, and verified identity resolution belong to your application. The application needs no database driver or database credentials. Delivery and configuration problems (a rejected write key or project, unknown tools or clients, a missing identity secret) are reported through `onDiagnostic`, or once each as a process warning when no callback is supplied. Invalid configuration names the failing field, never its value. The demo and receiver keep their own `ANALYTICS_*` variables; the `MCP_ANALYTICS_*` prefix avoids collisions inside host applications. A custom `sink` callback remains available for advanced integrations and tests. See the [SDK contract and defaults](packages/sdk/README.md), [OTLP profile](packages/sdk/OTLP.md), [receiver](packages/receiver/README.md), and [synthetic server](examples/demo/src/server.ts).
 
-For installation outside this workspace, build and pack the SDK, then install its `.tgz` in the application. The server-side adapter is packed separately and includes SQL/setup assets; see its [installation notes](packages/postgres/README.md). These packages have not been published to npm.
+For installation outside this workspace, build and pack the SDK, then install its `.tgz` in the application. The server-side adapter is packed separately and includes SQL/setup assets; see its [installation notes](packages/postgres/README.md). The receiver package installs the `mcp-analytics-receiver` and `mcp-analytics-admin` commands. These packages have not been published to npm.
 
 ## Optional OpenTelemetry Collector
 
@@ -157,7 +157,7 @@ Run `pnpm bench:performance` for an isolated synthetic SDK, receiver, and databa
 benchmark. `pnpm bench:performance --record` also saves a complete baseline in
 `docs/`. See the [results, method, and operating limits](docs/performance-baseline.md).
 All seven fixed budgets pass on the reference profile, including a
-100,000-event full refresh (maximum 1.53 s against 2.5 s with concurrent
+100,000-event full refresh (maximum 1.56 s against 2.5 s with concurrent
 writes). The benchmark exits nonzero if any budget is exceeded.
 
 ## Collection and metric boundaries
@@ -182,12 +182,12 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - The standalone verifier exercises real MCP requests, SDK export, and all dashboard SQL scenarios.
 - Compose configuration and one-page provisioning assets are structurally checked.
 - Clean SDK, adapter, and receiver tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets, both receiver bins, and `LICENSE`/`NOTICE` included.
-- An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer/dark-theme provisioning.
+- An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, every admin CLI command including deletion reapplication on a restored backup, and Grafana Viewer/dark-theme provisioning.
 - Dashboard reconciliation checks all 11 data panels against hand-calculated answers (396 results across 36 states) in PGlite, PostgreSQL 18.7, and Grafana's datasource API. The optional browser verifier checks full, historical, and empty displays.
 - Performance measurements cover SDK overhead and blocked-queue memory, committed OTLP throughput, dashboard query cost, and concurrent writes. The [baseline](docs/performance-baseline.md) records all seven budgets passing.
 - The standalone Grafana appearance was verified by the user before the review fixes; the updated page (header, coverage columns, `Cohort` filter, value-action label) was checked in a browser against the migrated demo. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
-The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. The [review-fix plan](plans/2026-11-30-review-fixes.md) tracks the remaining alpha work: documentation for the operator path. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.
+The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. The [review-fix plan](plans/2026-11-30-review-fixes.md) records the completed review fixes. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.
 
 ## License
 

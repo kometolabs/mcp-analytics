@@ -21,7 +21,7 @@ const register = observeTools(server, analytics, {
 register('create_report', config, handler); // instead of server.registerTool(...)
 ```
 
-Each registered tool name is written once and added to the tool allowlist (`analytics.allowTools`); it is a static code name, not client input. The client label comes from the request's `io.modelcontextprotocol/clientInfo` metadata (MCP 2026-07-28), or from the initialize handshake on older connections. It is self-reported and still passes through the `clients` allowlist. An optional `context: (ctx) => ({ sourceTag, ... })` supplies or overrides other safe fields. Callbacks with and without an input schema are supported. `verifiedSubjectFrom` belongs to your application.
+Each registered tool name is written once and added to the tool allowlist (`analytics.allowTools`); it is a static code name, not client input. The client label comes from the request's `io.modelcontextprotocol/clientInfo` metadata (MCP 2026-07-28), or from the initialize handshake on older connections. It is self-reported and still passes through the `clients` allowlist. An optional `context: (ctx) => ({ sourceTag, ... })` supplies or overrides other safe fields. Callbacks with and without an input schema are supported. `verifiedSubjectFrom` belongs to your application. A complete small stdio server is in the repository's [`examples/minimal-server`](../../examples/minimal-server/README.md).
 
 ## Other execution boundaries
 
