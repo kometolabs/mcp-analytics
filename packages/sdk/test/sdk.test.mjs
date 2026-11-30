@@ -238,6 +238,40 @@ test('concurrent flushes serialize batches and include events queued during a wr
   await analytics.close();
 });
 
+test('a short flush deadline is not a sink failure and repeated flushes retain the original sink deadline', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  let calls = 0;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { analytics } = setup({ sinkTimeoutMs: 1000, sink: async () => { calls++; await pending; } });
+  try {
+    await analytics.observeTool('search', () => 'unchanged');
+    await analytics.flush({ timeoutMs: 5 });
+    await delay(1); // Let the bounded pump settle independently of its caller.
+    assert.equal(analytics.getStats().sinkErrors, 0);
+    assert.equal(analytics.getStats().queued, 1);
+    clock = 999;
+    await analytics.flush({ timeoutMs: 5 });
+    await delay(1);
+    assert.equal(analytics.getStats().sinkErrors, 0);
+    clock = 1000;
+    await analytics.flush({ timeoutMs: 5 });
+    assert.equal(analytics.getStats().sinkErrors, 1);
+    await analytics.flush({ timeoutMs: 5 });
+    assert.equal(analytics.getStats().sinkErrors, 1);
+    assert.equal(calls, 1);
+    release();
+    await analytics.close();
+    assert.equal(analytics.getStats().sent, 1);
+    assert.equal(analytics.getStats().retries, 0);
+  } finally {
+    release();
+    await analytics.close();
+    t.mock.restoreAll();
+  }
+});
+
 test('expired queue entries are dropped without further delivery', async () => {
   const { analytics, events } = setup({ maxRetryAgeMs: 5 });
   await analytics.observeTool('search', () => true);

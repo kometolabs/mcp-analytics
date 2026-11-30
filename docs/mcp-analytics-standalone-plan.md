@@ -1,14 +1,14 @@
 # MCP analytics SDK and Grafana integration plan
 
-Updated: 2026-11-30. Direction: lightweight SDK with OTLP collection and one Grafana analytics page. The standalone demo, OTLP delivery/ingestion, clean package-installation checks, and dashboard reconciliation are complete. Performance measurements and license/release metadata are the remaining release-acceptance tasks. PreVibe integration and commercial validation remain later stages.
+Updated: 2026-11-30. Direction: lightweight SDK with OTLP collection and one Grafana analytics page. The standalone demo, OTLP delivery/ingestion, clean package-installation checks, and dashboard reconciliation are complete. Performance measurements are complete for a bounded reference profile; the 100,000-event stress case misses the full-refresh target. License/release metadata is the remaining release-acceptance task. PreVibe integration and commercial validation remain later stages.
 
 This revision uses OpenTelemetry's OTLP protocol for collection, a lightweight application SDK, and a self-hosted receiver backed by PostgreSQL and Grafana. It preserves the metadata-only collection contract and explicit adoption-metric definitions. Application developers configure an endpoint and write key; database connections and schema ownership belong to the analytics deployment.
 
 Implementation status: the standalone SDK, authenticated OTLP receiver, PostgreSQL adapter, synthetic MCP demo, and one provisioned Grafana page are built. The SDK has no runtime dependencies; integrating applications configure an endpoint and write key. The default Compose setup uses Grafana's native dark theme, provisions a Viewer account, and provides a kiosk entry for the page. No additional Grafana plugin is required. The user verified the page's final appearance, including dark mode, Viewer/kiosk access, user labels, and the single-line header.
 
-Verification on 2026-11-30: all 120 behavioral/SQL/presentation tests and TypeScript checks pass. Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, including updated SQL/setup assets. An isolated Docker deployment verifies Collector 0.166.0 forwarding as Protobuf/gzip into PostgreSQL 18.7, all 44 smoke-query scenarios, actual service restarts, SDK process-exit/flush behavior, backup/restore with deletion reapplication, and Grafana provisioning. Docker and localhost checks run with elevated access.
+Verification on 2026-11-30: all 121 behavioral/SQL/presentation tests and TypeScript checks pass. Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, including updated SQL/setup assets. An isolated Docker deployment verifies Collector 0.166.0 forwarding as Protobuf/gzip into PostgreSQL 18.7, all 44 smoke-query scenarios, actual service restarts, SDK process-exit/flush behavior, backup/restore with deletion reapplication, and Grafana provisioning. Docker and localhost checks run with elevated access.
 
-Dashboard reconciliation is complete: 297 panel result sets across 27 fixture states match independent expected values in PGlite, PostgreSQL 18.7, and Grafana's datasource API. Chrome checks confirm rendered values, units, rounding, cohort denominators, and empty states in full and historical reports. Two historical-cutoff regressions were fixed; the local demo's schema and reader grants were upgraded without deleting events. See the [fixture ledger and reproduction commands](dashboard-reconciliation.md). Performance measurements and license/release metadata remain open. No PreVibe integration work is included.
+Dashboard reconciliation is complete: 297 panel result sets across 27 fixture states match independent expected values in PGlite, PostgreSQL 18.7, and Grafana's datasource API. Chrome checks confirm rendered values, units, rounding, cohort denominators, and empty states in full and historical reports. Two historical-cutoff regressions were fixed; the local demo's schema and reader grants were upgraded without deleting events. See the [fixture ledger and reproduction commands](dashboard-reconciliation.md). Performance measurements are recorded in the [baseline](performance-baseline.md), including the failed 100,000-event refresh target. License/release metadata remains open. No PreVibe integration work is included.
 
 ### Progress as of 2026-11-30
 
@@ -18,7 +18,8 @@ Dashboard reconciliation is complete: 297 panel result sets across 27 fixture st
 | Manual demo installation and MCP client test | **Complete — user verified** | The user ran the README setup commands and confirmed the demo MCP works. Root `.mcp.json` configures `mcp-analytics-demo` at `http://127.0.0.1:4318/mcp`. |
 | Stage A2: OTLP collection | **Complete for the supported standalone profile** | Default SDK export, versioned profile, authenticated JSON/Protobuf/gzip receiver, internal persistence, default deployment, and real Collector forwarding verified. |
 | Dashboard metric reconciliation | **Complete** | All 11 data panels match hand-calculated answers across 27 states; PostgreSQL, Grafana datasource, and Chrome checks pass. Historical cutoff bugs are fixed. |
-| Alpha distribution and release checks | **Package installation and reconciliation verified; release acceptance current** | SDK and adapter tarballs work in clean consumers without workspace links; SQL/setup assets ship. Performance measurements, license/release metadata, and publication remain open. |
+| Performance validation | **Complete — bounded reference profile** | SDK added p95 0.10 ms; OTLP single-batch throughput at least 2,672 events/s across three trials. With 10,000 starting events, refreshes stay below 480 ms during a 500-events/s burst. At 100,000 events, the full-refresh maximum is 5.15 s and exceeds the fixed 2.5 s budget. See [measurements and limits](performance-baseline.md). |
+| Alpha distribution and release checks | **Installation, reconciliation, and performance measured; release metadata pending** | SDK and adapter tarballs work in clean consumers without workspace links; SQL/setup assets ship. All 121 tests and deployment/package checks pass. License/release metadata and publication remain open; the performance baseline explicitly limits the fast-dashboard envelope. |
 | PreVibe integration | **Not started — deferred** | Requires an explicitly started integration stage. |
 | Stage B: independently operated installation | **Not started** | A clean local package test is preparation, not this external installation. |
 | Stage C: paid installation and maintenance validation | **Not started** | External installations, payments, and renewal evidence remain untested. |
@@ -105,7 +106,7 @@ Unauthenticated servers can receive aggregate tool statistics. Reliable user act
 
 ### Stage A: standalone alpha, 5–8 engineering days
 
-**Status: implementation, demo, and package-installation checks complete; remaining release acceptance is open.** The day range is the original planning estimate, not measured time spent.
+**Status: implementation, demo, package-installation checks, dashboard reconciliation, and performance measurements complete; license/release metadata remains open.** The day range is the original planning estimate, not measured time spent.
 
 - [x] Build the lightweight SDK and use its public API in a small synthetic demo application through workspace packages.
 - [x] Add a generic application-owned sink and an isolated PostgreSQL demo database, with a dedicated analytics table/schema and restricted Grafana views.
@@ -116,6 +117,9 @@ Unauthenticated servers can receive aggregate tool statistics. Reliable user act
 - [x] Add the root `.mcp.json` demo configuration, run the README installation commands, and verify the demo MCP from a client (user confirmed successful testing on 2026-11-30).
 - [x] Package both SDK and PostgreSQL adapter for installation outside the workspace, including schema/setup assets and documentation.
 - [x] Verify packed dependency metadata and a clean consumer's TypeScript imports and runtime use without workspace links (`pnpm test:packages`).
+- [x] Reconcile all 11 dashboard data panels against independent fixtures: 297 result sets across 27 states in PGlite, PostgreSQL, and Grafana, plus browser display checks. See [fixture ledger](dashboard-reconciliation.md).
+- [x] Record reproducible SDK overhead, blocked-queue memory, committed ingestion, dashboard query cost, and concurrent-write measurements. Document the measured 10k-event starting envelope and the failed 100k-event refresh target. See [performance baseline](performance-baseline.md).
+- [x] Fix false sink-timeout diagnostics caused by shorter flush deadlines; verify original sink deadlines, bounded waits, nonoverlapping writes, and late acknowledgments. All 121 tests and package/deployment checks pass.
 
 PreVibe integration, historical imports, production deployment, and production access are outside Stage A.
 
@@ -195,7 +199,7 @@ The default presentation uses Grafana's native dark theme and built-in panels, w
 
 Select and pin one supported long-lived Node/TypeScript MCP configuration for the demo. The standalone build does not depend on inspecting PreVibe's configuration. A documented execution wrapper is sufficient; universal transport interception is not required for the initial SDK.
 
-Defer general protocol discovery/resource/prompt instrumentation, detailed cancellation/timeout adapters, Python, serverless runtimes, OTLP/gRPC and additional signals, broad auth adapters, session replay, intent inference, schema mutation, Sankey diagrams, uptime/schema probes, public badges, billing meters, digests, and custom Grafana plugins. Basic SDK/database performance measurements remain a release-acceptance item; a public comparative benchmark product is deferred.
+Defer general protocol discovery/resource/prompt instrumentation, detailed cancellation/timeout adapters, Python, serverless runtimes, OTLP/gRPC and additional signals, broad auth adapters, session replay, intent inference, schema mutation, Sankey diagrams, uptime/schema probes, public badges, billing meters, digests, and custom Grafana plugins. Basic SDK/database performance measurements are complete for the documented reference profile; the 100,000-event full-refresh stress case exceeds its target. A public comparative benchmark product is deferred.
 
 Add alerts only when an actionable threshold is clear; ordinary Grafana alerting can supply the delivery mechanism. A quiet server is not necessarily down. Show invalid-input and repeat-call indicators only when the available evidence supports them; polling is not proof of agent confusion. Response bytes are not actual model token use.
 
@@ -358,7 +362,7 @@ The planning estimate is **5–8 engineering days for the standalone alpha, incl
 | SDK core, contract, and meaningful tests | 1–2 days | **Implementation and package verification complete** | Public workspace and packed APIs, metadata-only wrapper, hashing, bounded OTLP delivery, explicit flush. Clean runtime and TypeScript consumers pass. |
 | Generic adapter, persistence, and demo | 1–2 days | **Implementation complete** | Demo uses the public SDK; committed/idempotent writes and synthetic identity/milestone mapping. |
 | Grafana page and report queries | 1–2 days | **Implementation, UI, and reconciliation complete** | One analytics page with restricted access; 297 exact panel results across 27 states match independent answers in PostgreSQL and Grafana. Browser display checks pass. |
-| Deployment, checks, documentation, and contingency | About 2 days | **Deployment verified; remaining release checks pending** | User-verified UI plus isolated Docker/Collector, restart, restore, Grafana provisioning, package, and SQL checks; updated runbooks. |
+| Deployment, checks, documentation, and contingency | About 2 days | **Deployment and performance measured; release metadata pending** | User-verified UI plus isolated Docker/Collector, restart, restore, Grafana provisioning, package, SQL, and reproducible performance checks; 100,000-event full-refresh limit documented. |
 | Planning allowance for the above work | **5–8 days total** | **Standalone demo and Stage A2 complete** | The remaining release acceptance items below are open. No PreVibe work. |
 | Second independent application | **About 5 additional days** | **Not started** | Same SDK and event contract installed without private application dependencies. |
 
@@ -380,7 +384,7 @@ Release acceptance status:
 - [x] Reconcile every displayed dashboard count and cohort denominator against hand-calculated fixtures, including late events and incomplete windows: 25 focused tests, 297 exact panel results across 27 states in PGlite/PostgreSQL/Grafana, and Chrome checks for full/historical/empty displays. See [fixture ledger](dashboard-reconciliation.md).
 - [x] The Grafana database role can query approved views and the restricted historical-cohort function but cannot read private tables or write data. Function grants/search-path isolation, retention, and deletion behavior are tested.
 - [x] Rehearse PostgreSQL 18.7 backup/restore and reapplication of subject deletions; restored base rows and both analytics views match the deletion state (`pnpm test:deployment`). Operator backup expiry and deletion records remain operational responsibilities.
-- [ ] Measure SDK overhead and database/query load against a baseline before advertising performance or setup-time claims.
+- [x] Measure SDK overhead and database/query load against a baseline: seven paired SDK rounds, blocked-exporter memory checks, paced OTLP delivery, three ingestion trials, 1k/10k/100k dashboard datasets, and concurrent writes. Six of seven fixed budgets pass; the 100k full-refresh stress case exceeds 2.5 s. The initial fast-dashboard envelope is 10k retained events on the measured resource profile. See [baseline and reproduction](performance-baseline.md). No setup-time claim was measured.
 - [ ] Choose the original package's license and complete release metadata before public open-source publication.
 
 ## 11. Acquisition and learning from usage
@@ -392,4 +396,4 @@ Release acceptance status:
 - Keep the supported installation profile narrow until the second independent application works. Use paid requests to prioritize further adapters.
 - Revisit Marketplace packaging only after useful ongoing analytics and actual payment are demonstrated. Keep public usage, paid setup, and maintenance renewal as separate measures.
 
-The execution order is **standalone SDK + PostgreSQL/Grafana synthetic demo (complete) → OTLP collection and clean SDK installation (complete) → remaining release checks (current) → later PreVibe integration (deferred) → independent installation → paid setup/maintenance validation → optional Marketplace or fleet product**. The current work stays within the standalone project. The open-source kit remains useful even if the commercial experiment does not produce a recurring business.
+The execution order is **standalone SDK + PostgreSQL/Grafana synthetic demo (complete) → OTLP collection and clean SDK installation (complete) → dashboard reconciliation and performance measurements (complete, with the documented 100k-event refresh limit) → license/release metadata (current) → later PreVibe integration (deferred) → independent installation → paid setup/maintenance validation → optional Marketplace or fleet product**. The current work stays within the standalone project. The open-source kit remains useful even if the commercial experiment does not produce a recurring business.

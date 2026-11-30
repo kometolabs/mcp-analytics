@@ -187,6 +187,7 @@ interface Entry {
 interface SinkAttempt {
   promise: Promise<void>;
   entries: readonly Entry[];
+  startedAt: number;
   timeoutCounted: boolean;
 }
 
@@ -206,7 +207,7 @@ function configuredSet(value: readonly string[] | undefined): Set<string> {
 function waitFor(promise: Promise<void>, timeoutMs: number): Promise<boolean> {
   if (timeoutMs <= 0) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), timeoutMs);
+    const timer = setTimeout(() => resolve(false), Math.ceil(timeoutMs));
     void promise.then(() => {
       clearTimeout(timer);
       resolve(true);
@@ -322,7 +323,7 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
   function startSink(entries: readonly Entry[]): void {
     for (const entry of entries) entry.attempts += 1;
     if (entries.some((entry) => entry.attempts > 1)) counts.retries += 1;
-    const attempt: SinkAttempt = { entries, timeoutCounted: false, promise: Promise.resolve() };
+    const attempt: SinkAttempt = { entries, startedAt: performance.now(), timeoutCounted: false, promise: Promise.resolve() };
     activeSink = attempt;
     const batch = Object.freeze(entries.map((entry) => entry.event));
     attempt.promise = Promise.resolve().then(() => sink(batch)).then(() => {
@@ -350,10 +351,23 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
       if (queue.length === 0) return;
       if (activeSink) {
         const attempt = activeSink;
-        const completed = await waitFor(attempt.promise, Math.min(sinkTimeoutMs, deadline - performance.now()));
-        if (!completed) {
-          if (!attempt.timeoutCounted) counts.sinkErrors += 1;
+        const sinkDeadline = attempt.startedAt + sinkTimeoutMs;
+        const time = performance.now();
+        if (time >= sinkDeadline && !attempt.timeoutCounted) {
+          counts.sinkErrors += 1;
           attempt.timeoutCounted = true;
+        }
+        // A timed-out attempt may still acknowledge during a later bounded
+        // flush. Give that promise time to settle without starting a new write.
+        const waitDeadline = attempt.timeoutCounted ? Math.min(time + sinkTimeoutMs, deadline) : Math.min(sinkDeadline, deadline);
+        const completed = await waitFor(attempt.promise, Math.max(0, waitDeadline - time));
+        if (!completed) {
+          // A caller can stop waiting before a healthy sink's own deadline.
+          // Count only an actual sink timeout, across all subsequent flushes.
+          if (performance.now() >= sinkDeadline && !attempt.timeoutCounted) {
+            counts.sinkErrors += 1;
+            attempt.timeoutCounted = true;
+          }
           return;
         }
         continue;

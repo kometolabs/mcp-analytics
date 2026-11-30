@@ -1,0 +1,2303 @@
+{
+  "measuredAt": "2026-11-30T08:00:57.047Z",
+  "synthetic": true,
+  "kind": "full",
+  "source": {
+    "commit": "3148baf4636c09d2b2174c7164555123e688ac03",
+    "dirty": true,
+    "sdkSha256": "cff33c2802f5a10d904de140b16e3410d52af0b5d0fededc67c6a0672ea7ace4",
+    "schemaSha256": "6663dd2900876a0d83572b63c260bf43c70c074c4b58ae7404fec73cf77755fa",
+    "dashboardSha256": "43b7ed30402d0da29f4ce4cc7ea6cf090f80926013b4780e54b122f06df5cf5a",
+    "benchmarkSha256": "6b1fba41e297c16c0e94cf303bc101da54e423c487da48d18f55f06836900ec2",
+    "workerSha256": "3573f7066d3358b97b5274365fa8fc0bcbf8cb340d7996ae93818a1ef46f24c0",
+    "statsSha256": "417a23699e305a40e1ff5801bb9db85f0e6c4817f33955772f1fab8210d0d346"
+  },
+  "environment": {
+    "node": "v26.13.0",
+    "v8": "14.6.202.34-node.40",
+    "platform": "linux",
+    "release": "7.0.0-44-generic",
+    "cpuModel": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "availableParallelism": 16,
+    "hostMemoryBytes": 41420992512,
+    "limits": {
+      "receiver": {
+        "cpus": 1,
+        "memoryBytes": 268435456
+      },
+      "postgres": {
+        "cpus": 2,
+        "memoryBytes": 1073741824
+      }
+    },
+    "postgres": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "receiverNode": "v26.13.1",
+    "postgresSettings": {
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "fsync": "on",
+      "synchronous_commit": "on",
+      "jit": "on"
+    }
+  },
+  "budgets": {
+    "sdkAddedP95Ms": 1,
+    "blockedExporterP95Ms": 1,
+    "retainedQueueHeapBytes": 8388608,
+    "receiverSingleWriterEventsPerSecond": 500,
+    "receiverBatchP95Ms": 250,
+    "warmPanelP95Ms": 1000,
+    "fullDashboardRefreshMs": 2500
+  },
+  "sdk": {
+    "micro": {
+      "observationsPerRound": 5000,
+      "rounds": [
+        {
+          "order": "baseline-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.0003399999999942338,
+              "p50": 0.00043099999999185457,
+              "p95": 0.000872000000015305,
+              "p99": 0.0011021000000027946,
+              "max": 0.5471670000000017
+            },
+            "callPathEventsPerSecond": 1046263.9066782943,
+            "cpuMs": 25.704,
+            "timedMs": 4.778908999999942
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.036296999999990476,
+              "p50": 0.057355000000001155,
+              "p95": 0.135376000000025,
+              "p99": 0.263410209999994,
+              "max": 0.9202530000000024
+            },
+            "callPathEventsPerSecond": 13422.441161923827,
+            "cpuMs": 421.195,
+            "timedMs": 372.5104799999998
+          },
+          "p50DifferenceMs": 0.0569240000000093,
+          "p95DifferenceMs": 0.1345040000000097
+        },
+        {
+          "order": "sdk-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.00026099999990947254,
+              "p50": 0.0002809999998589774,
+              "p95": 0.0003010000000358559,
+              "p99": 0.00039100000003600144,
+              "max": 0.418378999999959
+            },
+            "callPathEventsPerSecond": 1956017.0017002504,
+            "cpuMs": 10.815,
+            "timedMs": 2.5562149999993835
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.03014599999994516,
+              "p50": 0.05344300000001567,
+              "p95": 0.1217839999999854,
+              "p99": 0.21718055000003733,
+              "max": 2.021669999999972
+            },
+            "callPathEventsPerSecond": 15074.908941067826,
+            "cpuMs": 403.814,
+            "timedMs": 331.6769619999991
+          },
+          "p50DifferenceMs": 0.053162000000156695,
+          "p95DifferenceMs": 0.12148299999994955
+        },
+        {
+          "order": "baseline-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.00021999999989930075,
+              "p50": 0.00028100000008635106,
+              "p95": 0.0004999999998858585,
+              "p99": 0.0007813099999612017,
+              "max": 0.05807700000013938
+            },
+            "callPathEventsPerSecond": 2066191.690520887,
+            "cpuMs": 16.365,
+            "timedMs": 2.4199109999999564
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.03611700000010387,
+              "p50": 0.05371900000000096,
+              "p95": 0.12192444999994909,
+              "p99": 0.2037806199999776,
+              "max": 1.4375350000000253
+            },
+            "callPathEventsPerSecond": 14599.265164674953,
+            "cpuMs": 371.634,
+            "timedMs": 342.482991000001
+          },
+          "p50DifferenceMs": 0.05343799999991461,
+          "p95DifferenceMs": 0.12142445000006323
+        },
+        {
+          "order": "sdk-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.00021999999989930075,
+              "p50": 0.00023099999998521525,
+              "p95": 0.00036100000011174416,
+              "p99": 0.0004200100000753084,
+              "max": 0.01935500000013235
+            },
+            "callPathEventsPerSecond": 2559633.0510055423,
+            "cpuMs": 11.703,
+            "timedMs": 1.9534050000002026
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.028452000000015687,
+              "p50": 0.04483700000002955,
+              "p95": 0.09994450000004917,
+              "p99": 0.151510109999922,
+              "max": 1.0068730000000414
+            },
+            "callPathEventsPerSecond": 17799.24103609035,
+            "cpuMs": 353.233,
+            "timedMs": 280.9108540000009
+          },
+          "p50DifferenceMs": 0.04460600000004433,
+          "p95DifferenceMs": 0.09958349999993743
+        },
+        {
+          "order": "baseline-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.00021999999989930075,
+              "p50": 0.00023099999998521525,
+              "p95": 0.00024099999995996768,
+              "p99": 0.000279999999975189,
+              "max": 0.020477000000028056
+            },
+            "callPathEventsPerSecond": 2709548.339967279,
+            "cpuMs": 14.707,
+            "timedMs": 1.8453260000005685
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.023543999999901644,
+              "p50": 0.048048000000108004,
+              "p95": 0.10225805000011405,
+              "p99": 0.1700589300000778,
+              "max": 1.2288300000000163
+            },
+            "callPathEventsPerSecond": 17076.167624114903,
+            "cpuMs": 353.243,
+            "timedMs": 292.8057459999993
+          },
+          "p50DifferenceMs": 0.04781700000012279,
+          "p95DifferenceMs": 0.10201705000015408
+        },
+        {
+          "order": "sdk-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.0001899999997476698,
+              "p50": 0.0002009999998335843,
+              "p95": 0.0002110000000357104,
+              "p99": 0.0002399999998488056,
+              "max": 0.0022549999998773274
+            },
+            "callPathEventsPerSecond": 3115662.7482037544,
+            "cpuMs": 10.017,
+            "timedMs": 1.6047949999988305
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.03393199999982244,
+              "p50": 0.04811900000004243,
+              "p95": 0.1004604999998037,
+              "p99": 0.14539151000002684,
+              "max": 1.0849859999998444
+            },
+            "callPathEventsPerSecond": 16757.018050297826,
+            "cpuMs": 325.966,
+            "timedMs": 298.3824440000012
+          },
+          "p50DifferenceMs": 0.04791800000020885,
+          "p95DifferenceMs": 0.100249499999768
+        },
+        {
+          "order": "baseline-first",
+          "baseline": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.0001899999997476698,
+              "p50": 0.0001999999999497959,
+              "p95": 0.00020999999969717464,
+              "p99": 0.0002200000003540481,
+              "max": 0.020397000000230037
+            },
+            "callPathEventsPerSecond": 3187250.9960124255,
+            "cpuMs": 12.935,
+            "timedMs": 1.568750000001728
+          },
+          "instrumented": {
+            "latencyMs": {
+              "samples": 5000,
+              "min": 0.0320689999998649,
+              "p50": 0.04661049999981515,
+              "p95": 0.1045669999999973,
+              "p99": 0.15637300999992942,
+              "max": 0.9523420000000442
+            },
+            "callPathEventsPerSecond": 17365.43745660746,
+            "cpuMs": 346.393,
+            "timedMs": 287.92824900000005
+          },
+          "p50DifferenceMs": 0.04641049999986535,
+          "p95DifferenceMs": 0.10435700000030013
+        }
+      ],
+      "medianP50DifferenceMs": 0.04791800000020885,
+      "medianP95DifferenceMs": 0.10435700000030013,
+      "note": "Awaited constant handler, HMAC subject and operation, in-memory committed sink; explicit batch-100 flush is outside latency timing."
+    },
+    "queue": {
+      "empty": {
+        "rss": 66326528,
+        "heapTotal": 10358784,
+        "heapUsed": 5371200,
+        "external": 2599310,
+        "arrayBuffers": 216047
+      },
+      "full": {
+        "rss": 66981888,
+        "heapTotal": 10883072,
+        "heapUsed": 5946264,
+        "external": 2533714,
+        "arrayBuffers": 216047
+      },
+      "overflow": {
+        "rss": 72687616,
+        "heapTotal": 15077376,
+        "heapUsed": 5960128,
+        "external": 3320914,
+        "arrayBuffers": 216047
+      },
+      "fullStats": {
+        "queued": 1000,
+        "queuedBytes": 539719,
+        "sent": 0,
+        "dropped": 0,
+        "retries": 0,
+        "sinkErrors": 0
+      },
+      "overflowStats": {
+        "queued": 1000,
+        "queuedBytes": 539719,
+        "sent": 0,
+        "dropped": 9000,
+        "retries": 0,
+        "sinkErrors": 0
+      },
+      "retainedFullHeapBytes": 575064,
+      "retainedOverflowHeapBytes": 588928,
+      "overflowLatencyMs": {
+        "samples": 9000,
+        "min": 0.052737000000206535,
+        "p50": 0.08048800000000256,
+        "p95": 0.16603299999999013,
+        "p99": 0.3144364299999874,
+        "max": 0.8255889999999226
+      },
+      "closeMs": 19.90797099999986,
+      "note": "Default queue limits; exporter deliberately never settles. Heap snapshots follow explicit GC; RSS includes native allocation/cache."
+    },
+    "paced": [
+      {
+        "enabled": true,
+        "requestedRate": 100,
+        "seconds": 10,
+        "observations": 1000,
+        "startedAtUnixMs": 1796025673353.4995,
+        "producerEndedAtUnixMs": 1796025683343.4207,
+        "producerMs": 9989.921105000001,
+        "flushMs": 33.84448100000009,
+        "elapsedMs": 10023.871430000001,
+        "completedPerSecond": 99.76185418810783,
+        "handlerLatencyMs": {
+          "samples": 1000,
+          "min": 0.09089700000004086,
+          "p50": 0.28220000000055734,
+          "p95": 0.4480460500002209,
+          "p99": 0.5344362200000018,
+          "max": 2.918992000000003
+        },
+        "schedulingLagMs": {
+          "samples": 1000,
+          "min": 0,
+          "p50": 0,
+          "p95": 0.8001044999994057,
+          "p99": 87.60183381999998,
+          "max": 185.7641840000001
+        },
+        "cpuMs": 1462.021,
+        "eventLoopDelayMs": {
+          "p50": 10.141695,
+          "p95": 10.862591,
+          "max": 197.001215,
+          "resolutionMs": 10
+        },
+        "peakEvents": 128,
+        "peakBytes": 68975,
+        "stats": {
+          "queued": 0,
+          "queuedBytes": 0,
+          "sent": 1000,
+          "dropped": 0,
+          "retries": 0,
+          "sinkErrors": 0
+        },
+        "memoryBefore": {
+          "rss": 53747712,
+          "heapTotal": 7213056,
+          "heapUsed": 5107768,
+          "external": 2410062,
+          "arrayBuffers": 160047
+        },
+        "memoryAfter": {
+          "rss": 93753344,
+          "heapTotal": 25825280,
+          "heapUsed": 10001920,
+          "external": 4761652,
+          "arrayBuffers": 437054
+        }
+      },
+      {
+        "enabled": false,
+        "requestedRate": 100,
+        "seconds": 10,
+        "observations": 1000,
+        "startedAtUnixMs": 1796025683559.6921,
+        "producerEndedAtUnixMs": 1796025693549.2417,
+        "producerMs": 9989.54953,
+        "flushMs": 0.0011319999994157115,
+        "elapsedMs": 9989.769625,
+        "completedPerSecond": 100.10240851775397,
+        "handlerLatencyMs": {
+          "samples": 1000,
+          "min": 0.005870999999842752,
+          "p50": 0.011145500000111497,
+          "p95": 0.02764999999993732,
+          "p99": 0.04607573999979875,
+          "max": 0.10638599999992948
+        },
+        "schedulingLagMs": {
+          "samples": 1000,
+          "min": 0,
+          "p50": 0,
+          "p95": 0.2986289999998461,
+          "p99": 0.48698400999931374,
+          "max": 0.9566070000000764
+        },
+        "cpuMs": 231.431,
+        "eventLoopDelayMs": {
+          "p50": 10.305535,
+          "p95": 10.469375,
+          "max": 10.919935,
+          "resolutionMs": 10
+        },
+        "peakEvents": 0,
+        "peakBytes": 0,
+        "stats": null,
+        "memoryBefore": {
+          "rss": 53698560,
+          "heapTotal": 7213056,
+          "heapUsed": 5090024,
+          "external": 2410062,
+          "arrayBuffers": 160047
+        },
+        "memoryAfter": {
+          "rss": 60309504,
+          "heapTotal": 7475200,
+          "heapUsed": 5250632,
+          "external": 2410082,
+          "arrayBuffers": 160063
+        }
+      },
+      {
+        "enabled": false,
+        "requestedRate": 500,
+        "seconds": 10,
+        "observations": 5000,
+        "startedAtUnixMs": 1796025693716.2886,
+        "producerEndedAtUnixMs": 1796025703714.4578,
+        "producerMs": 9998.169262000001,
+        "flushMs": 0.007083000000420725,
+        "elapsedMs": 9998.333294,
+        "completedPerSecond": 500.08334919185984,
+        "handlerLatencyMs": {
+          "samples": 5000,
+          "min": 0.001172000000224216,
+          "p50": 0.004989999999907013,
+          "p95": 0.013216499999680317,
+          "p99": 0.025317310000200478,
+          "max": 0.5104300000002695
+        },
+        "schedulingLagMs": {
+          "samples": 5000,
+          "min": 0,
+          "p50": 0,
+          "p95": 0.1287306000002417,
+          "p99": 0.3234797900002478,
+          "max": 1.702897000000121
+        },
+        "cpuMs": 510.537,
+        "eventLoopDelayMs": {
+          "p50": 9.920511,
+          "p95": 10.919935,
+          "max": 11.386879,
+          "resolutionMs": 10
+        },
+        "peakEvents": 0,
+        "peakBytes": 0,
+        "stats": null,
+        "memoryBefore": {
+          "rss": 53714944,
+          "heapTotal": 7213056,
+          "heapUsed": 5090024,
+          "external": 2474062,
+          "arrayBuffers": 224047
+        },
+        "memoryAfter": {
+          "rss": 63770624,
+          "heapTotal": 10620928,
+          "heapUsed": 5249408,
+          "external": 2474082,
+          "arrayBuffers": 224063
+        }
+      },
+      {
+        "enabled": true,
+        "requestedRate": 500,
+        "seconds": 10,
+        "observations": 5000,
+        "startedAtUnixMs": 1796025703896.2957,
+        "producerEndedAtUnixMs": 1796025713895.458,
+        "producerMs": 9999.162249,
+        "flushMs": 14.542701999998826,
+        "elapsedMs": 10013.799055,
+        "completedPerSecond": 499.3109980076388,
+        "handlerLatencyMs": {
+          "samples": 5000,
+          "min": 0.04348000000027241,
+          "p50": 0.18145499999968706,
+          "p95": 0.3028384999998707,
+          "p99": 0.39624270000003897,
+          "max": 6.138999999999996
+        },
+        "schedulingLagMs": {
+          "samples": 5000,
+          "min": 0,
+          "p50": 0,
+          "p95": 2.0597913499999327,
+          "p99": 82.35959572000026,
+          "max": 170.50645999999983
+        },
+        "cpuMs": 4289.906,
+        "eventLoopDelayMs": {
+          "p50": 10.158079,
+          "p95": 11.862015,
+          "max": 211.025919,
+          "resolutionMs": 10
+        },
+        "peakEvents": 622,
+        "peakBytes": 335283,
+        "stats": {
+          "queued": 0,
+          "queuedBytes": 0,
+          "sent": 5000,
+          "dropped": 0,
+          "retries": 0,
+          "sinkErrors": 0
+        },
+        "memoryBefore": {
+          "rss": 53661696,
+          "heapTotal": 7213056,
+          "heapUsed": 5107768,
+          "external": 2474062,
+          "arrayBuffers": 224047
+        },
+        "memoryAfter": {
+          "rss": 139218944,
+          "heapTotal": 57438208,
+          "heapUsed": 11201728,
+          "external": 5729476,
+          "arrayBuffers": 413862
+        }
+      }
+    ]
+  },
+  "ingestion": [
+    {
+      "method": "direct-postgres",
+      "trial": 1,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 1,
+      "elapsedMs": 1979.011258999999,
+      "eventsPerSecond": 5053.028351669426,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 17.387797000003047,
+        "p50": 19.368959999999788,
+        "p95": 22.01261439999762,
+        "p99": 27.033470040002534,
+        "max": 33.320865000001504
+      },
+      "storedRows": 11000,
+      "walBytes": 8669752,
+      "receiverCpuMs": 540.603,
+      "postgresCpuMs": 1720.755,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 13617390,
+          "memoryCurrentBytes": 34488320,
+          "memoryPeakBytes": 53907456
+        },
+        "postgres": {
+          "cpuUsageUsec": 11927445,
+          "memoryCurrentBytes": 121356288,
+          "memoryPeakBytes": 125145088
+        }
+      }
+    },
+    {
+      "method": "otlp-json-1",
+      "trial": 1,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 1,
+      "elapsedMs": 3050.039181,
+      "eventsPerSecond": 3278.6464063459516,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 23.84732200000144,
+        "p50": 28.484200499999133,
+        "p95": 41.3092127000018,
+        "p99": 71.48794166999845,
+        "max": 81.05893199999991
+      },
+      "storedRows": 11000,
+      "walBytes": 8669768,
+      "receiverCpuMs": 1471.754,
+      "postgresCpuMs": 1618.922,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 15747575,
+          "memoryCurrentBytes": 40550400,
+          "memoryPeakBytes": 57036800
+        },
+        "postgres": {
+          "cpuUsageUsec": 13800657,
+          "memoryCurrentBytes": 138919936,
+          "memoryPeakBytes": 142761984
+        }
+      }
+    },
+    {
+      "method": "otlp-json-4",
+      "trial": 1,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 4,
+      "elapsedMs": 848.9117370000022,
+      "eventsPerSecond": 11779.787655356653,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 21.609622000003583,
+        "p50": 32.34142200000497,
+        "p95": 46.61786155000153,
+        "p99": 65.85441480999306,
+        "max": 70.0805079999991
+      },
+      "storedRows": 11000,
+      "walBytes": 8678928,
+      "receiverCpuMs": 1025.239,
+      "postgresCpuMs": 1170.817,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 17244394,
+          "memoryCurrentBytes": 43028480,
+          "memoryPeakBytes": 59953152
+        },
+        "postgres": {
+          "cpuUsageUsec": 15235913,
+          "memoryCurrentBytes": 146055168,
+          "memoryPeakBytes": 149790720
+        }
+      }
+    },
+    {
+      "method": "otlp-json-1",
+      "trial": 2,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 1,
+      "elapsedMs": 2253.579853999996,
+      "eventsPerSecond": 4437.384360820621,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 16.071753000011086,
+        "p50": 20.76539749999938,
+        "p95": 29.920844549992033,
+        "p99": 40.69576198999844,
+        "max": 71.1665750000102
+      },
+      "storedRows": 11000,
+      "walBytes": 8669768,
+      "receiverCpuMs": 1123.567,
+      "postgresCpuMs": 1099.612,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 18483033,
+          "memoryCurrentBytes": 42393600,
+          "memoryPeakBytes": 62476288
+        },
+        "postgres": {
+          "cpuUsageUsec": 16462232,
+          "memoryCurrentBytes": 167657472,
+          "memoryPeakBytes": 171429888
+        }
+      }
+    },
+    {
+      "method": "otlp-json-4",
+      "trial": 2,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 4,
+      "elapsedMs": 1070.3113370000065,
+      "eventsPerSecond": 9343.075845603174,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 23.801351000001887,
+        "p50": 40.13857300000382,
+        "p95": 67.64060900001203,
+        "p99": 92.3672420899947,
+        "max": 94.13281700000516
+      },
+      "storedRows": 11000,
+      "walBytes": 8704200,
+      "receiverCpuMs": 1095.245,
+      "postgresCpuMs": 1362.356,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 20234968,
+          "memoryCurrentBytes": 44294144,
+          "memoryPeakBytes": 62476288
+        },
+        "postgres": {
+          "cpuUsageUsec": 18252193,
+          "memoryCurrentBytes": 162414592,
+          "memoryPeakBytes": 171429888
+        }
+      }
+    },
+    {
+      "method": "direct-postgres",
+      "trial": 2,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 1,
+      "elapsedMs": 1522.2175100000022,
+      "eventsPerSecond": 6569.363401949033,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 9.169410000002244,
+        "p50": 12.205348499999673,
+        "p95": 22.746595749999685,
+        "p99": 26.851257779995002,
+        "max": 98.63960100000259
+      },
+      "storedRows": 11000,
+      "walBytes": 8669752,
+      "receiverCpuMs": 138.768,
+      "postgresCpuMs": 1112.07,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 20663361,
+          "memoryCurrentBytes": 47976448,
+          "memoryPeakBytes": 63037440
+        },
+        "postgres": {
+          "cpuUsageUsec": 19518986,
+          "memoryCurrentBytes": 180961280,
+          "memoryPeakBytes": 184885248
+        }
+      }
+    },
+    {
+      "method": "otlp-json-4",
+      "trial": 3,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 4,
+      "elapsedMs": 1918.833267000009,
+      "eventsPerSecond": 5211.500223588709,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 29.169180999990203,
+        "p50": 53.89575850000256,
+        "p95": 152.78629509999368,
+        "p99": 452.1794931500064,
+        "max": 469.7176550000004
+      },
+      "storedRows": 11000,
+      "walBytes": 8689184,
+      "receiverCpuMs": 1867.498,
+      "postgresCpuMs": 1858.831,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 23167331,
+          "memoryCurrentBytes": 42086400,
+          "memoryPeakBytes": 63037440
+        },
+        "postgres": {
+          "cpuUsageUsec": 21663691,
+          "memoryCurrentBytes": 197267456,
+          "memoryPeakBytes": 200851456
+        }
+      }
+    },
+    {
+      "method": "direct-postgres",
+      "trial": 3,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 1,
+      "elapsedMs": 2239.516023999997,
+      "eventsPerSecond": 4465.250479493785,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 17.1538520000031,
+        "p50": 20.65377350000199,
+        "p95": 29.08420834999415,
+        "p99": 31.54045093001,
+        "max": 36.62944000000425
+      },
+      "storedRows": 11000,
+      "walBytes": 8669808,
+      "receiverCpuMs": 543.818,
+      "postgresCpuMs": 1781.987,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 23812567,
+          "memoryCurrentBytes": 42016768,
+          "memoryPeakBytes": 63037440
+        },
+        "postgres": {
+          "cpuUsageUsec": 23875952,
+          "memoryCurrentBytes": 198029312,
+          "memoryPeakBytes": 202244096
+        }
+      }
+    },
+    {
+      "method": "otlp-json-1",
+      "trial": 3,
+      "events": 10000,
+      "batchSize": 100,
+      "concurrency": 1,
+      "elapsedMs": 3742.020844999992,
+      "eventsPerSecond": 2672.3528313215534,
+      "batchLatencyMs": {
+        "samples": 100,
+        "min": 22.605073999991873,
+        "p50": 32.9908884999968,
+        "p95": 53.7540335500089,
+        "p99": 109.01744291000696,
+        "max": 394.2889040000009
+      },
+      "storedRows": 11000,
+      "walBytes": 8684104,
+      "receiverCpuMs": 1883.254,
+      "postgresCpuMs": 1720.419,
+      "resources": {
+        "receiver": {
+          "cpuUsageUsec": 26156998,
+          "memoryCurrentBytes": 42577920,
+          "memoryPeakBytes": 63037440
+        },
+        "postgres": {
+          "cpuUsageUsec": 25850484,
+          "memoryCurrentBytes": 214839296,
+          "memoryPeakBytes": 218517504
+        }
+      }
+    }
+  ],
+  "corpus": [
+    {
+      "events": 1000,
+      "subjects": 100,
+      "load": {
+        "events": 1000,
+        "batchSize": 100,
+        "concurrency": 4,
+        "elapsedMs": 148.71643400000175,
+        "eventsPerSecond": 6724.206418236119,
+        "batchLatencyMs": {
+          "samples": 10,
+          "min": 36.55827599999611,
+          "p50": 49.5625349999973,
+          "p95": 73.65227809999924,
+          "p99": 76.18706042000063,
+          "max": 76.82075600000098
+        }
+      },
+      "storage": {
+        "table_bytes": 245760,
+        "index_bytes": 344064,
+        "total_bytes": 622592
+      },
+      "firstExecution": [
+        {
+          "title": "Active users",
+          "clientMs": 24.443060999998124,
+          "rows": 1
+        },
+        {
+          "title": "Tool calls",
+          "clientMs": 2.9412259999953676,
+          "rows": 1
+        },
+        {
+          "title": "Success rate",
+          "clientMs": 3.1290639999933774,
+          "rows": 1
+        },
+        {
+          "title": "p95 server duration",
+          "clientMs": 3.098136999993585,
+          "rows": 1
+        },
+        {
+          "title": "Activity",
+          "clientMs": 7.408299000002444,
+          "rows": 28
+        },
+        {
+          "title": "Tools",
+          "clientMs": 5.670191999990493,
+          "rows": 2
+        },
+        {
+          "title": "Clients",
+          "clientMs": 7.232755999997607,
+          "rows": 4
+        },
+        {
+          "title": "7-day activation",
+          "clientMs": 21.346197000006214,
+          "rows": 1
+        },
+        {
+          "title": "Week-two return",
+          "clientMs": 18.621801000001142,
+          "rows": 1
+        },
+        {
+          "title": "Activation window still open",
+          "clientMs": 17.698326000012457,
+          "rows": 1
+        },
+        {
+          "title": "Coverage & cohort denominators",
+          "clientMs": 21.406979000006686,
+          "rows": 1
+        }
+      ],
+      "panels": [
+        {
+          "title": "Active users",
+          "clientMs": {
+            "samples": 5,
+            "min": 5.76886499999091,
+            "p50": 5.826870999997482,
+            "p95": 6.136312799999724,
+            "p99": 6.148928160000359,
+            "max": 6.152082000000519
+          },
+          "samplesMs": [
+            5.826870999997482,
+            6.152082000000519,
+            6.073235999996541,
+            5.7820990000036545,
+            5.76886499999091
+          ],
+          "planningMs": 0.268,
+          "executionMs": 4.291,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Tool calls",
+          "clientMs": {
+            "samples": 5,
+            "min": 1.7817480000085197,
+            "p50": 2.2621039999939967,
+            "p95": 2.60020380000351,
+            "p99": 2.646251960003283,
+            "max": 2.657764000003226
+          },
+          "samplesMs": [
+            2.3699630000046454,
+            1.7817480000085197,
+            2.2621039999939967,
+            2.657764000003226,
+            2.223933000001125
+          ],
+          "planningMs": 0.29,
+          "executionMs": 1.202,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Success rate",
+          "clientMs": {
+            "samples": 5,
+            "min": 2.01431600000069,
+            "p50": 2.515742000003229,
+            "p95": 3.327129800003604,
+            "p99": 3.337148360002902,
+            "max": 3.339653000002727
+          },
+          "samplesMs": [
+            3.339653000002727,
+            2.01431600000069,
+            3.2770370000071125,
+            2.4893129999982193,
+            2.515742000003229
+          ],
+          "planningMs": 0.329,
+          "executionMs": 1.496,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "p95 server duration",
+          "clientMs": {
+            "samples": 5,
+            "min": 1.7995300000038696,
+            "p50": 2.552579999988666,
+            "p95": 3.0713454000011553,
+            "p99": 3.124052280000178,
+            "max": 3.137228999999934
+          },
+          "samplesMs": [
+            3.137228999999934,
+            1.7995300000038696,
+            2.552579999988666,
+            2.8078110000060406,
+            2.4017410000087693
+          ],
+          "planningMs": 0.309,
+          "executionMs": 1.547,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Activity",
+          "clientMs": {
+            "samples": 5,
+            "min": 5.66619499999797,
+            "p50": 5.930592999997316,
+            "p95": 6.3973242000036405,
+            "p99": 6.469657640004297,
+            "max": 6.487741000004462
+          },
+          "samplesMs": [
+            5.930592999997316,
+            6.487741000004462,
+            5.66619499999797,
+            6.035657000000356,
+            5.712059000012232
+          ],
+          "planningMs": 0.341,
+          "executionMs": 5.219,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Tools",
+          "clientMs": {
+            "samples": 5,
+            "min": 3.2101430000038818,
+            "p50": 3.3975090000021737,
+            "p95": 3.703391399999964,
+            "p99": 3.712313480001758,
+            "max": 3.7145440000022063
+          },
+          "samplesMs": [
+            3.2101430000038818,
+            3.7145440000022063,
+            3.658780999990995,
+            3.3119910000095842,
+            3.3975090000021737
+          ],
+          "planningMs": 0.443,
+          "executionMs": 2.177,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Clients",
+          "clientMs": {
+            "samples": 5,
+            "min": 5.504416999989189,
+            "p50": 6.048039000001154,
+            "p95": 7.180779800002346,
+            "p99": 7.385974360003019,
+            "max": 7.437273000003188
+          },
+          "samplesMs": [
+            6.048039000001154,
+            5.504416999989189,
+            7.437273000003188,
+            5.535935000007157,
+            6.154806999998982
+          ],
+          "planningMs": 0.343,
+          "executionMs": 4.326,
+          "buffers": {
+            "sharedHit": 30,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "7-day activation",
+          "clientMs": {
+            "samples": 5,
+            "min": 15.36672499999986,
+            "p50": 16.69337200000882,
+            "p95": 19.14419039999193,
+            "p99": 19.58964767999074,
+            "max": 19.701011999990442
+          },
+          "samplesMs": [
+            19.701011999990442,
+            15.893356000000495,
+            16.916903999997885,
+            16.69337200000882,
+            15.36672499999986
+          ],
+          "planningMs": 0.219,
+          "executionMs": 12.903,
+          "buffers": {
+            "sharedHit": 933,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Week-two return",
+          "clientMs": {
+            "samples": 5,
+            "min": 14.676269999996293,
+            "p50": 15.565640999993775,
+            "p95": 19.342764799992437,
+            "p99": 19.6618785599916,
+            "max": 19.741656999991392
+          },
+          "samplesMs": [
+            19.741656999991392,
+            15.333853000003728,
+            17.74719599999662,
+            14.676269999996293,
+            15.565640999993775
+          ],
+          "planningMs": 0.232,
+          "executionMs": 13.485,
+          "buffers": {
+            "sharedHit": 933,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Activation window still open",
+          "clientMs": {
+            "samples": 5,
+            "min": 14.247900000002119,
+            "p50": 15.029492000001483,
+            "p95": 16.367352399992523,
+            "p99": 16.542329679991816,
+            "max": 16.58607399999164
+          },
+          "samplesMs": [
+            16.58607399999164,
+            14.526853999996092,
+            15.492465999996057,
+            15.029492000001483,
+            14.247900000002119
+          ],
+          "planningMs": 0.258,
+          "executionMs": 13.701,
+          "buffers": {
+            "sharedHit": 933,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Coverage & cohort denominators",
+          "clientMs": {
+            "samples": 5,
+            "min": 16.399059000003035,
+            "p50": 16.788706999999704,
+            "p95": 17.679150600006686,
+            "p99": 17.796815720006705,
+            "max": 17.826232000006712
+          },
+          "samplesMs": [
+            16.399059000003035,
+            17.826232000006712,
+            16.788706999999704,
+            16.781174000003375,
+            17.09082500000659
+          ],
+          "planningMs": 1.234,
+          "executionMs": 14.469,
+          "buffers": {
+            "sharedHit": 963,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        }
+      ],
+      "dashboardRefreshMs": {
+        "samples": 5,
+        "min": 26.184546000004048,
+        "p50": 42.23154599999543,
+        "p95": 61.655280799997854,
+        "p99": 64.13479695999703,
+        "max": 64.75467599999683
+      },
+      "dashboardRefreshSamplesMs": [
+        49.25770000000193,
+        42.23154599999543,
+        32.4181690000114,
+        64.75467599999683,
+        26.184546000004048
+      ],
+      "databaseResources": {
+        "cpuUsageUsec": 27506603,
+        "memoryCurrentBytes": 231256064,
+        "memoryPeakBytes": 235016192
+      },
+      "receiverResources": {
+        "cpuUsageUsec": 26828122,
+        "memoryCurrentBytes": 42487808,
+        "memoryPeakBytes": 63037440
+      }
+    },
+    {
+      "events": 10000,
+      "subjects": 1000,
+      "load": {
+        "events": 10000,
+        "batchSize": 100,
+        "concurrency": 4,
+        "elapsedMs": 1617.8810209999938,
+        "eventsPerSecond": 6180.924227554826,
+        "batchLatencyMs": {
+          "samples": 100,
+          "min": 31.508633999997983,
+          "p50": 50.49621849999676,
+          "p95": 108.02334089999857,
+          "p99": 163.87615830999673,
+          "max": 171.21555400000943
+        }
+      },
+      "storage": {
+        "table_bytes": 2351104,
+        "index_bytes": 2572288,
+        "total_bytes": 4956160
+      },
+      "firstExecution": [
+        {
+          "title": "Active users",
+          "clientMs": 61.91823099998874,
+          "rows": 1
+        },
+        {
+          "title": "Tool calls",
+          "clientMs": 13.963717999999062,
+          "rows": 1
+        },
+        {
+          "title": "Success rate",
+          "clientMs": 12.18687899998622,
+          "rows": 1
+        },
+        {
+          "title": "p95 server duration",
+          "clientMs": 14.815769999986514,
+          "rows": 1
+        },
+        {
+          "title": "Activity",
+          "clientMs": 62.84995999999228,
+          "rows": 28
+        },
+        {
+          "title": "Tools",
+          "clientMs": 20.887033999999403,
+          "rows": 2
+        },
+        {
+          "title": "Clients",
+          "clientMs": 54.7652620000008,
+          "rows": 4
+        },
+        {
+          "title": "7-day activation",
+          "clientMs": 165.87501799999154,
+          "rows": 1
+        },
+        {
+          "title": "Week-two return",
+          "clientMs": 162.64693799999077,
+          "rows": 1
+        },
+        {
+          "title": "Activation window still open",
+          "clientMs": 165.7918650000065,
+          "rows": 1
+        },
+        {
+          "title": "Coverage & cohort denominators",
+          "clientMs": 172.15797400000156,
+          "rows": 1
+        }
+      ],
+      "panels": [
+        {
+          "title": "Active users",
+          "clientMs": {
+            "samples": 5,
+            "min": 21.60212799999863,
+            "p50": 26.453410999994958,
+            "p95": 49.81110480000788,
+            "p99": 53.566384960008435,
+            "max": 54.50520500000857
+          },
+          "samplesMs": [
+            54.50520500000857,
+            31.03470400000515,
+            26.453410999994958,
+            23.036926000000676,
+            21.60212799999863
+          ],
+          "planningMs": 0.098,
+          "executionMs": 21.731,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Tool calls",
+          "clientMs": {
+            "samples": 5,
+            "min": 4.840653999999631,
+            "p50": 5.97557899999083,
+            "p95": 10.204855599999428,
+            "p99": 10.379879119999242,
+            "max": 10.423634999999194
+          },
+          "samplesMs": [
+            10.423634999999194,
+            9.329738000000361,
+            5.221697000000859,
+            4.840653999999631,
+            5.97557899999083
+          ],
+          "planningMs": 0.146,
+          "executionMs": 4.596,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Success rate",
+          "clientMs": {
+            "samples": 5,
+            "min": 4.376447000002372,
+            "p50": 7.844066000005114,
+            "p95": 13.031945600005564,
+            "p99": 13.735727520008805,
+            "max": 13.911673000009614
+          },
+          "samplesMs": [
+            13.911673000009614,
+            9.51303599998937,
+            7.844066000005114,
+            4.672914000009769,
+            4.376447000002372
+          ],
+          "planningMs": 0.103,
+          "executionMs": 5.009,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "p95 server duration",
+          "clientMs": {
+            "samples": 5,
+            "min": 4.655322000005981,
+            "p50": 7.333394000001135,
+            "p95": 12.604067200003191,
+            "p99": 13.055846240003593,
+            "max": 13.168791000003694
+          },
+          "samplesMs": [
+            13.168791000003694,
+            10.345172000001185,
+            7.333394000001135,
+            6.591203999996651,
+            4.655322000005981
+          ],
+          "planningMs": 0.112,
+          "executionMs": 5.501,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Activity",
+          "clientMs": {
+            "samples": 5,
+            "min": 23.1607640000002,
+            "p50": 32.76239200000418,
+            "p95": 52.03875019999686,
+            "p99": 54.46346763999667,
+            "max": 55.06964699999662
+          },
+          "samplesMs": [
+            55.06964699999662,
+            39.91516299999785,
+            32.76239200000418,
+            25.3400069999916,
+            23.1607640000002
+          ],
+          "planningMs": 0.152,
+          "executionMs": 24.414,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Tools",
+          "clientMs": {
+            "samples": 5,
+            "min": 7.356927999993786,
+            "p50": 10.73808700000518,
+            "p95": 16.667947800000547,
+            "p99": 17.29933835999982,
+            "max": 17.457185999999638
+          },
+          "samplesMs": [
+            17.457185999999638,
+            13.510995000004186,
+            10.73808700000518,
+            9.004910000003292,
+            7.356927999993786
+          ],
+          "planningMs": 0.206,
+          "executionMs": 9.569,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Clients",
+          "clientMs": {
+            "samples": 5,
+            "min": 22.040075999990222,
+            "p50": 28.03868599999987,
+            "p95": 45.637402800007834,
+            "p99": 47.529877360009706,
+            "max": 48.00299600001017
+          },
+          "samplesMs": [
+            48.00299600001017,
+            36.175029999998515,
+            28.03868599999987,
+            23.135547999991104,
+            22.040075999990222
+          ],
+          "planningMs": 0.219,
+          "executionMs": 22.318,
+          "buffers": {
+            "sharedHit": 287,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "7-day activation",
+          "clientMs": {
+            "samples": 5,
+            "min": 63.09618700000283,
+            "p50": 81.65129700000398,
+            "p95": 128.8113391999941,
+            "p99": 133.74504623999528,
+            "max": 134.97847299999557
+          },
+          "samplesMs": [
+            134.97847299999557,
+            104.14280399998825,
+            81.65129700000398,
+            71.97740800000611,
+            63.09618700000283
+          ],
+          "planningMs": 0.11,
+          "executionMs": 60.727,
+          "buffers": {
+            "sharedHit": 12294,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Week-two return",
+          "clientMs": {
+            "samples": 5,
+            "min": 63.52002999999968,
+            "p50": 79.62332300000708,
+            "p95": 124.37072820000175,
+            "p99": 128.90132004000304,
+            "max": 130.03396800000337
+          },
+          "samplesMs": [
+            130.03396800000337,
+            101.71776899999531,
+            79.62332300000708,
+            63.52002999999968,
+            77.3458660000033
+          ],
+          "planningMs": 0.133,
+          "executionMs": 62.294,
+          "buffers": {
+            "sharedHit": 12294,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Activation window still open",
+          "clientMs": {
+            "samples": 5,
+            "min": 58.318780000001425,
+            "p50": 76.03871100000106,
+            "p95": 120.29263440000358,
+            "p99": 125.44056608000304,
+            "max": 126.72754900000291
+          },
+          "samplesMs": [
+            126.72754900000291,
+            94.55297600000631,
+            76.03871100000106,
+            66.598530999996,
+            58.318780000001425
+          ],
+          "planningMs": 0.197,
+          "executionMs": 60.266,
+          "buffers": {
+            "sharedHit": 12294,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Coverage & cohort denominators",
+          "clientMs": {
+            "samples": 5,
+            "min": 62.910925999996834,
+            "p50": 77.18492899999546,
+            "p95": 120.31426440000068,
+            "p99": 124.10980008000274,
+            "max": 125.05868400000327
+          },
+          "samplesMs": [
+            125.05868400000327,
+            101.33658599999035,
+            77.18492899999546,
+            67.92347699998936,
+            62.910925999996834
+          ],
+          "planningMs": 0.432,
+          "executionMs": 72.241,
+          "buffers": {
+            "sharedHit": 12581,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        }
+      ],
+      "dashboardRefreshMs": {
+        "samples": 5,
+        "min": 197.64367700000003,
+        "p50": 206.9358349999966,
+        "p95": 267.6881195999973,
+        "p99": 268.70866071999654,
+        "max": 268.96379599999636
+      },
+      "dashboardRefreshSamplesMs": [
+        268.96379599999636,
+        262.58541400000104,
+        206.9358349999966,
+        197.64367700000003,
+        204.87088700001186
+      ],
+      "databaseResources": {
+        "cpuUsageUsec": 35536063,
+        "memoryCurrentBytes": 241479680,
+        "memoryPeakBytes": 246378496
+      },
+      "receiverResources": {
+        "cpuUsageUsec": 28978144,
+        "memoryCurrentBytes": 42934272,
+        "memoryPeakBytes": 63037440
+      }
+    },
+    {
+      "events": 100000,
+      "subjects": 10000,
+      "load": {
+        "events": 100000,
+        "batchSize": 100,
+        "concurrency": 4,
+        "elapsedMs": 11583.286051000003,
+        "eventsPerSecond": 8633.128764990384,
+        "batchLatencyMs": {
+          "samples": 1000,
+          "min": 17.03408299999137,
+          "p50": 44.61171299999842,
+          "p95": 96.67395344999822,
+          "p99": 109.3514481400026,
+          "max": 186.71398200000112
+        }
+      },
+      "storage": {
+        "table_bytes": 23445504,
+        "index_bytes": 25698304,
+        "total_bytes": 49184768
+      },
+      "firstExecution": [
+        {
+          "title": "Active users",
+          "clientMs": 327.9134139999951,
+          "rows": 1
+        },
+        {
+          "title": "Tool calls",
+          "clientMs": 28.911555999991833,
+          "rows": 1
+        },
+        {
+          "title": "Success rate",
+          "clientMs": 31.900204999998095,
+          "rows": 1
+        },
+        {
+          "title": "p95 server duration",
+          "clientMs": 42.42719400000351,
+          "rows": 1
+        },
+        {
+          "title": "Activity",
+          "clientMs": 275.16368100000545,
+          "rows": 28
+        },
+        {
+          "title": "Tools",
+          "clientMs": 56.784685999999056,
+          "rows": 2
+        },
+        {
+          "title": "Clients",
+          "clientMs": 269.261301999999,
+          "rows": 4
+        },
+        {
+          "title": "7-day activation",
+          "clientMs": 412.4024849999987,
+          "rows": 1
+        },
+        {
+          "title": "Week-two return",
+          "clientMs": 388.4609730000084,
+          "rows": 1
+        },
+        {
+          "title": "Activation window still open",
+          "clientMs": 375.9115299999976,
+          "rows": 1
+        },
+        {
+          "title": "Coverage & cohort denominators",
+          "clientMs": 437.9441099999967,
+          "rows": 1
+        }
+      ],
+      "panels": [
+        {
+          "title": "Active users",
+          "clientMs": {
+            "samples": 5,
+            "min": 282.5336799999932,
+            "p50": 295.0076709999994,
+            "p95": 299.89345719999693,
+            "p99": 300.0992418399948,
+            "max": 300.15068799999426
+          },
+          "samplesMs": [
+            298.86453400000755,
+            282.5336799999932,
+            300.15068799999426,
+            295.0076709999994,
+            285.0492410000006
+          ],
+          "planningMs": 0.156,
+          "executionMs": 309.218,
+          "buffers": {
+            "sharedHit": 2862,
+            "sharedRead": 0,
+            "tempRead": 1113,
+            "tempWritten": 1115
+          }
+        },
+        {
+          "title": "Tool calls",
+          "clientMs": {
+            "samples": 5,
+            "min": 37.41729499999201,
+            "p50": 38.72430099999474,
+            "p95": 40.84216679999954,
+            "p99": 40.902074159997284,
+            "max": 40.91705099999672
+          },
+          "samplesMs": [
+            38.72430099999474,
+            40.91705099999672,
+            40.54263000001083,
+            38.613454999998794,
+            37.41729499999201
+          ],
+          "planningMs": 0.164,
+          "executionMs": 43.523,
+          "buffers": {
+            "sharedHit": 2862,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Success rate",
+          "clientMs": {
+            "samples": 5,
+            "min": 38.6778639999975,
+            "p50": 41.06153800000902,
+            "p95": 45.07181419999979,
+            "p99": 45.79027724000102,
+            "max": 45.96989300000132
+          },
+          "samplesMs": [
+            41.479498999993666,
+            45.96989300000132,
+            41.06153800000902,
+            40.41913199999544,
+            38.6778639999975
+          ],
+          "planningMs": 0.169,
+          "executionMs": 46.917,
+          "buffers": {
+            "sharedHit": 2862,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "p95 server duration",
+          "clientMs": {
+            "samples": 5,
+            "min": 43.68894300000102,
+            "p50": 44.852109000014025,
+            "p95": 55.76897160000808,
+            "p99": 57.16364152001159,
+            "max": 57.512309000012465
+          },
+          "samplesMs": [
+            44.5602280000021,
+            48.795621999990544,
+            44.852109000014025,
+            43.68894300000102,
+            57.512309000012465
+          ],
+          "planningMs": 0.186,
+          "executionMs": 54.716,
+          "buffers": {
+            "sharedHit": 2862,
+            "sharedRead": 0,
+            "tempRead": 0,
+            "tempWritten": 0
+          }
+        },
+        {
+          "title": "Activity",
+          "clientMs": {
+            "samples": 5,
+            "min": 271.5034779999987,
+            "p50": 279.93919799999276,
+            "p95": 324.4362983999977,
+            "p99": 333.0582476799976,
+            "max": 335.21373499999754
+          },
+          "samplesMs": [
+            271.5034779999987,
+            335.21373499999754,
+            279.93919799999276,
+            281.3265519999986,
+            274.6068069999892
+          ],
+          "planningMs": 0.25,
+          "executionMs": 292.41,
+          "buffers": {
+            "sharedHit": 2900,
+            "sharedRead": 0,
+            "tempRead": 654,
+            "tempWritten": 655
+          }
+        },
+        {
+          "title": "Tools",
+          "clientMs": {
+            "samples": 5,
+            "min": 68.18956899999466,
+            "p50": 70.21860500000184,
+            "p95": 72.77503300000099,
+            "p99": 72.82106740000076,
+            "max": 72.8325760000007
+          },
+          "samplesMs": [
+            70.21860500000184,
+            72.8325760000007,
+            68.18956899999466,
+            72.54486100000213,
+            69.87229200000002
+          ],
+          "planningMs": 0.239,
+          "executionMs": 81.647,
+          "buffers": {
+            "sharedHit": 2900,
+            "sharedRead": 0,
+            "tempRead": 341,
+            "tempWritten": 342
+          }
+        },
+        {
+          "title": "Clients",
+          "clientMs": {
+            "samples": 5,
+            "min": 269.4948880000011,
+            "p50": 282.59361899999203,
+            "p95": 285.9568087999971,
+            "p99": 286.3173873599974,
+            "max": 286.40753199999745
+          },
+          "samplesMs": [
+            270.16318899999897,
+            282.59361899999203,
+            286.40753199999745,
+            284.15391599999566,
+            269.4948880000011
+          ],
+          "planningMs": 0.183,
+          "executionMs": 287.948,
+          "buffers": {
+            "sharedHit": 2900,
+            "sharedRead": 0,
+            "tempRead": 704,
+            "tempWritten": 705
+          }
+        },
+        {
+          "title": "7-day activation",
+          "clientMs": {
+            "samples": 5,
+            "min": 409.12494400001015,
+            "p50": 765.3873440000025,
+            "p95": 790.3405314000004,
+            "p99": 792.6031878800021,
+            "max": 793.1688520000025
+          },
+          "samplesMs": [
+            409.12494400001015,
+            793.1688520000025,
+            744.0626750000083,
+            779.0272489999916,
+            765.3873440000025
+          ],
+          "planningMs": 0.121,
+          "executionMs": 758.399,
+          "buffers": {
+            "sharedHit": 123109,
+            "sharedRead": 0,
+            "tempRead": 2130,
+            "tempWritten": 2135
+          }
+        },
+        {
+          "title": "Week-two return",
+          "clientMs": {
+            "samples": 5,
+            "min": 729.0750140000018,
+            "p50": 793.857170000003,
+            "p95": 815.2274910000036,
+            "p99": 815.9686150000035,
+            "max": 816.1538960000034
+          },
+          "samplesMs": [
+            811.5218710000045,
+            793.857170000003,
+            729.0750140000018,
+            770.7163,
+            816.1538960000034
+          ],
+          "planningMs": 0.114,
+          "executionMs": 721.336,
+          "buffers": {
+            "sharedHit": 123109,
+            "sharedRead": 0,
+            "tempRead": 2130,
+            "tempWritten": 2135
+          }
+        },
+        {
+          "title": "Activation window still open",
+          "clientMs": {
+            "samples": 5,
+            "min": 743.6452220000065,
+            "p50": 771.6272170000011,
+            "p95": 791.7637019999936,
+            "p99": 794.2844315999938,
+            "max": 794.9146139999939
+          },
+          "samplesMs": [
+            743.6452220000065,
+            771.6272170000011,
+            794.9146139999939,
+            779.1600539999927,
+            744.655197
+          ],
+          "planningMs": 0.101,
+          "executionMs": 721.245,
+          "buffers": {
+            "sharedHit": 123109,
+            "sharedRead": 0,
+            "tempRead": 2130,
+            "tempWritten": 2135
+          }
+        },
+        {
+          "title": "Coverage & cohort denominators",
+          "clientMs": {
+            "samples": 5,
+            "min": 767.7813769999921,
+            "p50": 796.3919290000049,
+            "p95": 843.0117778000073,
+            "p99": 848.3197915600077,
+            "max": 849.6467950000078
+          },
+          "samplesMs": [
+            816.4717090000049,
+            767.7813769999921,
+            790.6875509999954,
+            796.3919290000049,
+            849.6467950000078
+          ],
+          "planningMs": 0.43,
+          "executionMs": 819.839,
+          "buffers": {
+            "sharedHit": 125971,
+            "sharedRead": 0,
+            "tempRead": 2130,
+            "tempWritten": 2135
+          }
+        }
+      ],
+      "dashboardRefreshMs": {
+        "samples": 5,
+        "min": 2409.7796859999944,
+        "p50": 5090.820433999994,
+        "p95": 5142.47862539998,
+        "p99": 5148.481345079977,
+        "max": 5149.982024999976
+      },
+      "dashboardRefreshSamplesMs": [
+        2409.7796859999944,
+        5112.465026999998,
+        5042.246325000015,
+        5090.820433999994,
+        5149.982024999976
+      ],
+      "databaseResources": {
+        "cpuUsageUsec": 121584056,
+        "memoryCurrentBytes": 492470272,
+        "memoryPeakBytes": 572452864
+      },
+      "receiverResources": {
+        "cpuUsageUsec": 46853142,
+        "memoryCurrentBytes": 42819584,
+        "memoryPeakBytes": 64843776
+      }
+    }
+  ],
+  "mixed": [
+    {
+      "startingEvents": 10000,
+      "finalEvents": 15000,
+      "producer": {
+        "enabled": true,
+        "requestedRate": 500,
+        "seconds": 10,
+        "observations": 5000,
+        "startedAtUnixMs": 1796025817266.9268,
+        "producerEndedAtUnixMs": 1796025827264.6807,
+        "producerMs": 9997.753820999998,
+        "flushMs": 10.480573000000732,
+        "elapsedMs": 10008.316014,
+        "completedPerSecond": 499.58454479313167,
+        "handlerLatencyMs": {
+          "samples": 5000,
+          "min": 0.05367999999998574,
+          "p50": 0.1787450000001627,
+          "p95": 0.30776205000004214,
+          "p99": 0.39825162999999436,
+          "max": 4.472262000000001
+        },
+        "schedulingLagMs": {
+          "samples": 5000,
+          "min": 0,
+          "p50": 0,
+          "p95": 1.9710018000003755,
+          "p99": 77.91079035000037,
+          "max": 165.46894699999984
+        },
+        "cpuMs": 4211.492,
+        "eventLoopDelayMs": {
+          "p50": 10.125311,
+          "p95": 11.567103,
+          "max": 205.127679,
+          "resolutionMs": 10
+        },
+        "peakEvents": 615,
+        "peakBytes": 331519,
+        "stats": {
+          "queued": 0,
+          "queuedBytes": 0,
+          "sent": 5000,
+          "dropped": 0,
+          "retries": 0,
+          "sinkErrors": 0
+        },
+        "memoryBefore": {
+          "rss": 53764096,
+          "heapTotal": 7213056,
+          "heapUsed": 5107768,
+          "external": 2474062,
+          "arrayBuffers": 224047
+        },
+        "memoryAfter": {
+          "rss": 142045184,
+          "heapTotal": 60059648,
+          "heapUsed": 11173144,
+          "external": 5424478,
+          "arrayBuffers": 417496
+        }
+      },
+      "dashboardRefreshMs": {
+        "samples": 3,
+        "min": 460.19409900001483,
+        "p50": 474.3744880000013,
+        "p95": 479.3003410000121,
+        "p99": 479.73819460001306,
+        "max": 479.8476580000133
+      },
+      "dashboardRefreshSamplesMs": [
+        479.8476580000133,
+        460.19409900001483,
+        474.3744880000013
+      ],
+      "refreshes": [
+        {
+          "startedAtUnixMs": 1796025819134.264,
+          "endedAtUnixMs": 1796025819614.1116,
+          "elapsedMs": 479.8476580000133,
+          "overlapMs": 479.84765625,
+          "fullyDuringProduction": true
+        },
+        {
+          "startedAtUnixMs": 1796025820115.2815,
+          "endedAtUnixMs": 1796025820575.4756,
+          "elapsedMs": 460.19409900001483,
+          "overlapMs": 460.194091796875,
+          "fullyDuringProduction": true
+        },
+        {
+          "startedAtUnixMs": 1796025821076.227,
+          "endedAtUnixMs": 1796025821550.6016,
+          "elapsedMs": 474.3744880000013,
+          "overlapMs": 474.37451171875,
+          "fullyDuringProduction": true
+        }
+      ],
+      "postgres": {
+        "cpuUsageUsec": 129353323,
+        "memoryCurrentBytes": 464261120,
+        "memoryPeakBytes": 572452864
+      },
+      "receiver": {
+        "cpuUsageUsec": 52627784,
+        "memoryCurrentBytes": 59068416,
+        "memoryPeakBytes": 64843776
+      }
+    },
+    {
+      "startingEvents": 100000,
+      "finalEvents": 115000,
+      "producer": {
+        "enabled": true,
+        "requestedRate": 500,
+        "seconds": 30,
+        "observations": 15000,
+        "startedAtUnixMs": 1796025846432.5637,
+        "producerEndedAtUnixMs": 1796025876431.0671,
+        "producerMs": 29998.503387999997,
+        "flushMs": 250.49435399999857,
+        "elapsedMs": 30249.058023999998,
+        "completedPerSecond": 495.8832102506731,
+        "handlerLatencyMs": {
+          "samples": 15000,
+          "min": 0.04561399999874993,
+          "p50": 0.16025200000012774,
+          "p95": 0.2799504499997965,
+          "p99": 0.3589754000000994,
+          "max": 6.284324000000012
+        },
+        "schedulingLagMs": {
+          "samples": 15000,
+          "min": 0,
+          "p50": 0,
+          "p95": 1.1995178500003703,
+          "p99": 7.673839130000118,
+          "max": 186.89758600000005
+        },
+        "cpuMs": 8672.312,
+        "eventLoopDelayMs": {
+          "p50": 10.108927,
+          "p95": 11.444223,
+          "max": 218.103807,
+          "resolutionMs": 10
+        },
+        "peakEvents": 868,
+        "peakBytes": 467888,
+        "stats": {
+          "queued": 0,
+          "queuedBytes": 0,
+          "sent": 15000,
+          "dropped": 0,
+          "retries": 0,
+          "sinkErrors": 0
+        },
+        "memoryBefore": {
+          "rss": 53723136,
+          "heapTotal": 7213056,
+          "heapUsed": 5107840,
+          "external": 2634062,
+          "arrayBuffers": 384047
+        },
+        "memoryAfter": {
+          "rss": 177156096,
+          "heapTotal": 86011904,
+          "heapUsed": 11640736,
+          "external": 11753848,
+          "arrayBuffers": 6648998
+        }
+      },
+      "dashboardRefreshMs": {
+        "samples": 3,
+        "min": 4737.044892000005,
+        "p50": 4759.720903000009,
+        "p95": 4932.6956065,
+        "p99": 4948.0711357,
+        "max": 4951.915018
+      },
+      "dashboardRefreshSamplesMs": [
+        4737.044892000005,
+        4759.720903000009,
+        4951.915018
+      ],
+      "refreshes": [
+        {
+          "startedAtUnixMs": 1796025848305.6882,
+          "endedAtUnixMs": 1796025853042.7332,
+          "elapsedMs": 4737.044892000005,
+          "overlapMs": 4737.044921875,
+          "fullyDuringProduction": true
+        },
+        {
+          "startedAtUnixMs": 1796025853543.2139,
+          "endedAtUnixMs": 1796025858302.9348,
+          "elapsedMs": 4759.720903000009,
+          "overlapMs": 4759.720947265625,
+          "fullyDuringProduction": true
+        },
+        {
+          "startedAtUnixMs": 1796025858803.181,
+          "endedAtUnixMs": 1796025863755.096,
+          "elapsedMs": 4951.915018,
+          "overlapMs": 4951.9150390625,
+          "fullyDuringProduction": true
+        }
+      ],
+      "postgres": {
+        "cpuUsageUsec": 180413384,
+        "memoryCurrentBytes": 546299904,
+        "memoryPeakBytes": 681918464
+      },
+      "receiver": {
+        "cpuUsageUsec": 78129303,
+        "memoryCurrentBytes": 48381952,
+        "memoryPeakBytes": 65929216
+      }
+    }
+  ],
+  "gates": [
+    {
+      "id": "sdk-added-p95-ms",
+      "actual": 0.10435700000030013,
+      "expected": 1,
+      "pass": true
+    },
+    {
+      "id": "blocked-exporter-p95-ms",
+      "actual": 0.16603299999999013,
+      "expected": 1,
+      "pass": true
+    },
+    {
+      "id": "retained-queue-heap-bytes",
+      "actual": 588928,
+      "expected": 8388608,
+      "pass": true
+    },
+    {
+      "id": "receiver-single-writer-events-per-second",
+      "actual": 2672.3528313215534,
+      "expected": 500,
+      "pass": true
+    },
+    {
+      "id": "receiver-batch-p95-ms",
+      "actual": 152.78629509999368,
+      "expected": 250,
+      "pass": true
+    },
+    {
+      "id": "warm-panel-p95-ms",
+      "actual": 843.0117778000073,
+      "expected": 1000,
+      "pass": true
+    },
+    {
+      "id": "full-dashboard-refresh-ms",
+      "actual": 5149.982024999976,
+      "expected": 2500,
+      "pass": false
+    }
+  ],
+  "completed": true,
+  "outcome": "budget-exceeded"
+}

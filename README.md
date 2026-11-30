@@ -135,6 +135,15 @@ historical-cohort function and reader grants; existing events are preserved.
 
 Use a separate analytics schema and writer role. Grafana receives a read-only role limited to approved views and the historical-cohort function. Apply the SQL as a database operator, not through the ordinary writer. Configure the value action in `mcp_analytics.project_settings`; the demo chooses successful `create_report` calls. An asynchronous product can choose application mode and explicitly emit `value_completed`. Definitions are immutable per dataset in this alpha: use a new project/server/environment identity for a changed definition.
 
+## Performance measurements
+
+Run `pnpm bench:performance` for an isolated synthetic SDK, receiver, and database
+benchmark. `pnpm bench:performance --record` also saves a complete baseline in
+`docs/`. See the [results, method, and operating limits](docs/performance-baseline.md).
+The measured fast-dashboard envelope starts at 10,000 retained events; the
+100,000-event stress case exceeds the fixed 2.5-second full-refresh budget.
+The benchmark reports that failure and exits nonzero.
+
 ## Collection and metric boundaries
 
 - Exported events contain only a fixed metadata schema. Arguments, results, raw errors, credentials, raw subject IDs, resource contents, free-text intent, and arbitrary properties are excluded. User and operation identifiers are HMAC-hashed locally. Unknown tool/client values become fixed labels; unrecognized source tags are omitted.
@@ -159,6 +168,7 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets included.
 - An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer/dark-theme provisioning.
 - Dashboard reconciliation checks all 11 data panels against hand-calculated answers in PGlite, PostgreSQL 18.7, and Grafana's datasource API. The optional browser verifier checks full, historical, and empty displays.
+- Performance measurements cover SDK overhead and blocked-queue memory, committed OTLP throughput, dashboard query cost, and concurrent writes. The [baseline](docs/performance-baseline.md) records six passed budgets and the 100,000-event refresh limit.
 - The standalone Grafana appearance was verified by the user. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
 The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. A public release, license choice, broader SDK/runtime support, and Marketplace packaging remain separate work.

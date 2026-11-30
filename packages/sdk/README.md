@@ -61,6 +61,12 @@ The SDK exports JSON OTLP/HTTP logs and expects a JSON OTLP acknowledgment. The 
 
 `flush({ timeoutMs })` waits within its deadline and resolves even if records remain pending. Inspect `getStats()` for `queued`, `queuedBytes`, `sent`, `dropped`, `retries`, and `sinkErrors`. `close({ timeoutMs })` stops accepting telemetry, stops the timer, attempts a flush, and discards any records still queued when that attempt ends. It is idempotent.
 
+`sinkErrors` counts rejected delivery attempts and delivery waits that reach
+the attempt's own `sinkTimeoutMs`, once per attempt. Reaching a shorter caller-supplied flush
+deadline leaves the write pending and does not count as a delivery error.
+Repeated flushes retain the original attempt's sink deadline and never start
+an overlapping write.
+
 Defaults and tunable options:
 
 | Option | Default |
