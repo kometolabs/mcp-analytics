@@ -214,6 +214,16 @@ test('empty JSON and Protobuf export requests succeed without a database write',
   assert.equal((await receive(request([], { body: new Uint8Array(), encoding: 'protobuf' }))).status, 200);
 });
 
+test('a declared project header is checked after the key, so an empty batch can verify both', async () => {
+  const receive = handler(async () => assert.fail('unexpected persistence'));
+  const empty = (headers) => receive(request([], { body: '{"resourceLogs":[]}', headers }));
+  assert.equal((await empty({ 'mcp-analytics-project': 'demo' })).status, 200);
+  assert.equal((await empty({ 'mcp-analytics-project': 'other' })).status, 403);
+  assert.equal((await empty({ 'mcp-analytics-project': 'other', authorization: 'Bearer wrong-key-of-some-length' })).status, 401);
+  // A batch whose events name another project is still refused without the header.
+  assert.equal((await receive(request([{ ...fixture, projectId: 'other' }]))).status, 403);
+});
+
 test('health checks are bounded and sanitized', async () => {
   assert.equal((await handler(async () => {})(new Request('http://receiver/health'))).status, 200);
   for (const healthcheck of [async () => { throw new Error('PRIVATE_HEALTH_CANARY'); }, () => new Promise(() => {})]) {

@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { builtInAliases, DEFAULT_CLIENTS } from './clients.js';
-import { createOtlpTransport, getOtlpFailure, type ConfigurationFailure, type OtlpSinkOptions } from './otlp.js';
+import { createOtlpTransport, getOtlpFailure, otlpLogsUrl, type ConfigurationFailure, type OtlpSinkOptions } from './otlp.js';
 
 export type { OtlpSinkOptions } from './otlp.js';
 
@@ -493,7 +493,14 @@ function describeEvent(event: AnalyticsEvent): string {
   return parts.join(' ');
 }
 
-interface InstanceInfo { readonly projectId: string; readonly identity: boolean }
+interface InstanceInfo {
+  readonly projectId: string;
+  readonly serverId: string;
+  readonly environment: string;
+  readonly identity: boolean;
+  /** The resolved OTLP delivery; absent with a custom sink. */
+  readonly delivery?: { readonly endpoint: string; readonly writeKey: string };
+}
 
 const instances = new WeakMap<Analytics, InstanceInfo>();
 
@@ -549,6 +556,7 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
   const sinkTimeoutMs = integerOption('sinkTimeoutMs', config.sinkTimeoutMs, 2000, 1);
   const flushTimeoutMs = integerOption('flushTimeoutMs', config.flushTimeoutMs, 5000, 1);
   let sink: EventSink;
+  let delivery: { endpoint: string; writeKey: string } | undefined;
   if (config.sink !== undefined) {
     if (typeof config.sink !== 'function') configurationFailure('sink must be a function');
     sink = config.sink;
@@ -562,6 +570,7 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
     // Queued events were validated and frozen at enqueue, so the internal
     // transport sends them without validating each one again.
     sink = createOtlpTransport({ endpoint: endpoint.value as string, writeKey: writeKey.value as string, timeoutMs }, fail, 'requestTimeoutMs');
+    delivery = { endpoint: otlpLogsUrl(endpoint.value as string), writeKey: writeKey.value as string };
   }
   const now = config.now ?? (() => new Date());
   const onDiagnostic = config.onDiagnostic;
@@ -874,6 +883,7 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
       return { queued: queue.length, queuedBytes: queueBytes, ...counts };
     },
   };
-  instances.set(instance, Object.freeze({ projectId, identity: identitySecret !== undefined }));
+  instances.set(instance, Object.freeze({ projectId, serverId, environment, identity: identitySecret !== undefined,
+    ...(delivery === undefined ? {} : { delivery: Object.freeze(delivery) }) }));
   return instance;
 }

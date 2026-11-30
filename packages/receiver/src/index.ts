@@ -172,6 +172,10 @@ export function createOtlpHandler(options: OtlpReceiverOptions): (request: Reque
       if (!authorization || suppliedKey.length !== expectedKey.length || !timingSafeEqual(suppliedKey, expectedKey)) {
         throw new ReceiverError(401, 16, 'Analytics write authentication failed');
       }
+      // An optional declared project lets a sender (such as the SDK's doctor)
+      // check the project with an empty batch, without writing data.
+      const declared = request.headers.get('mcp-analytics-project');
+      if (declared !== null && declared !== projectId) throw new ReceiverError(403, 7, 'Analytics project is not authorized');
       if (mediaType !== 'application/json' && mediaType !== 'application/x-protobuf') {
         throw new ReceiverError(415, 3, 'Unsupported analytics content type');
       }

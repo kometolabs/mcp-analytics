@@ -115,6 +115,20 @@ try {
     [['create_report', 'ok', 'claude', 2], ['search', 'tool_error', 'claude', 1]]);
   console.log('init + docker compose up: migrate, receiver, and Grafana Viewer ready; SDK events visible through the Grafana datasource');
 
+  // doctor against the real receiver: pass, then a wrong key (401) and a wrong project (403).
+  const doctor = (connection) => spawnSync(process.execPath, [path.join(root, 'packages/sdk/dist/cli.js'), 'doctor', '--url', connection, '--json'],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, MCP_ANALYTICS_IDENTITY_SECRET: identitySecret } });
+  const codes = (result) => JSON.parse(result.stdout).checks.map(check => check.code);
+  const healthy = doctor(target.href);
+  assert.equal(healthy.status, 0, healthy.stdout);
+  assert.deepEqual(codes(healthy), ['configuration_ok', 'identity_ok', 'receiver_ok', 'write_key_ok', 'project_ok']);
+  const wrongKey = new URL(target); wrongKey.username = 'wrong-write-key-0123456789';
+  assert.deepEqual([doctor(wrongKey.href).status, codes(doctor(wrongKey.href))[3]], [1, 'write_key_rejected']);
+  const wrongProject = new URL(target); wrongProject.pathname = '/another-project';
+  assert.deepEqual([doctor(wrongProject.href).status, codes(doctor(wrongProject.href))[4]], [1, 'project_rejected']);
+  for (const result of [healthy, doctor(wrongKey.href)]) assert.ok(!result.stdout.includes(setting('MCP_ANALYTICS_WRITE_KEY')));
+  console.log('doctor: passes against the deployment and reports write_key_rejected (401) and project_rejected (403)');
+
   // Rerunning both commands is safe: .env and data are kept, migrate reapplies.
   const again = spawnSync(process.execPath, [path.join(root, 'packages/receiver/dist/cli.js'), 'init', directory], { encoding: 'utf8' });
   assert.equal(again.status, 0, again.stderr);

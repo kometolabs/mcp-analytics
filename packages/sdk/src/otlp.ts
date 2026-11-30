@@ -46,6 +46,13 @@ function parseEndpoint(value: string): URL | undefined {
   try { return new URL(value); } catch { return undefined; }
 }
 
+/** The logs URL for a validated endpoint: a base URL receives /v1/logs. */
+export function otlpLogsUrl(value: string): string {
+  const endpoint = new URL(value);
+  if (!endpoint.pathname.endsWith('/v1/logs')) endpoint.pathname = `${endpoint.pathname.replace(/\/+$/, '')}/v1/logs`;
+  return endpoint.href;
+}
+
 function configuration(options: OtlpSinkOptions, fail: ConfigurationFailure, timeoutName: string): {
   endpoint: string; writeKey: string; timeoutMs: number; fetch: typeof globalThis.fetch;
 } {

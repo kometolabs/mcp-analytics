@@ -5,7 +5,7 @@
 receiver; a Collector is optional. The Compose profile pins the core Collector
 to 0.166.0, with Protobuf/gzip export to the same authenticated `/v1/logs` receiver.
 
-After starting and migrating the normal demo:
+After starting the repository's Compose stack (`docker compose up -d`):
 
 ```sh
 docker compose --profile collector up -d collector

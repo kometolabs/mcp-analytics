@@ -36,8 +36,10 @@ docker compose run --rm grafana-setup
 
 Open [the kiosk entry](http://localhost:3100/d/mcp-analytics-overview/mcp-analytics?kiosk=1)
 and log in as the Viewer. Use a signed-out browser session if currently logged in
-as admin. A normal `docker compose up -d` also starts setup automatically; the
-explicit command above returns setup failures directly. For diagnostics, use
+as admin. A normal `docker compose up -d` also starts setup automatically, after the
+`migrate` service has created the reader login; the explicit command above
+returns setup failures directly. Deployments made by `mcp-analytics-receiver init`
+contain the same setup service and provisioning files. For diagnostics, use
 `docker compose logs grafana grafana-setup`. On an existing volume, `.env` must
 contain the current Grafana admin password, not a replacement initial password.
 
@@ -123,11 +125,12 @@ values in full, historical, and empty states. Screenshots are saved under ignore
 
 ## Existing Grafana installations
 
-Apply the SQL schema and restricted grants first, then create a PostgreSQL data
+Apply the SQL schema and restricted grants first (`mcp-analytics-admin migrate`
+with `MCP_ANALYTICS_READER_PASSWORD` set enables the reader login), then create a PostgreSQL data
 source with UID `mcp-analytics-postgres` and import the generic
 `dashboards/overview.json`. Alternatively, adapt the two provisioning files and
 mount `dashboards/` instead of `demo/`. Configure a value action for each dataset
-(see the PostgreSQL adapter README); until then value metrics show as unavailable. Provide `PG_HOST` (`host:port`), `PG_DATABASE`,
+(see the [backend guide](../packages/receiver/README.md#postgresql-storage)); until then value metrics show as unavailable. Provide `PG_HOST` (`host:port`), `PG_DATABASE`,
 `PG_USER`, `PG_PASSWORD`, and `PG_SSLMODE`. The local Compose network uses
 `sslmode=disable`; configure TLS explicitly when using a remote database.
 

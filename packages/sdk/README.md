@@ -37,7 +37,7 @@ When an identity secret is configured and `user` is not given, the verified `aut
 
 **Shutdown.** With a single server, closing it flushes queued events. Per-request servers rely on the one-second flush. When the event loop drains (for example when a stdio client closes stdin), every instance `observe()` created is closed, bounded by `flushTimeoutMs`. No signal handlers are installed: in a server that exits on a signal, call `await closeAnalytics()` before exiting.
 
-**See it working.** `MCP_ANALYTICS_DEBUG=1` (or `debug: true`) prints one stderr line per recorded event and delivery result, never values:
+**See it working.** `npx @kometolabs/mcp-analytics doctor` checks the configuration, the identity secret, the receiver's health, the write key, and the project, using an empty batch that writes no data (`--env-file FILE`, `--url URL`, `--json`; exit code 1 on a failed check). Its codes are explained in the repository's [troubleshooting guide](../../docs/troubleshooting.md). `MCP_ANALYTICS_DEBUG=1` (or `debug: true`) prints one stderr line per recorded event and delivery result, never values:
 
 ```text
 mcp-analytics: tool_call add_note ok 3.2 ms client=claude user=4be1a8c09d2f

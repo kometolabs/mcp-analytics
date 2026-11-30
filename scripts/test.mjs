@@ -6,6 +6,7 @@ for (const file of [
   'packages/sdk/test/otlp-protocol.test.mjs',
   'packages/sdk/test/otlp.test.mjs',
   'packages/sdk/test/mcp.test.mjs',
+  'packages/sdk/test/doctor.test.mjs',
   'packages/receiver/test/postgres.test.mjs',
   'packages/receiver/test/sql.test.mjs',
   'packages/receiver/test/receiver.test.mjs',
