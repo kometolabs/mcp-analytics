@@ -39,30 +39,47 @@ All events are validated before the statement executes, so a malformed event
 rejects the entire batch without a partial insert. Driver errors are replaced
 with generic messages to avoid accidentally forwarding sensitive parameters.
 
-The cohort view freezes client/source at the first authorization event, or the
-first observed tool request when no authorization exists. It separates project,
-server, environment, identity key version, and subject type. Activation uses
-successful `create_report` calls by default; configure `project_settings` before
-ingestion. Application mode uses explicit `value_completed` events instead. Keep
-the definition immutable within a dataset; create a new server/environment key
-for a changed definition. Seven-day activation and week-two retention are
-half-open windows. Historical reports query
-`mcp_analytics.subject_cohorts_at(cutoff)` with their exclusive range end, capped
-at now. Entry and milestones are computed from events before that cutoff, so
-later authorizations cannot rewrite an earlier report's first-observed cohort.
-The existing `subject_cohorts` view uses the current time. Grafana separately
+A cohort starts at the subject's earliest retained authorization or tool call,
+which also freezes its client/source; an authorization wins only on an equal
+timestamp, so a later grant never re-dates a cohort. Cohorts are separated by
+project, server, environment, identity key version, and subject type.
+Tool-call entries within `existing_user_days` (default 14, 0-365) of the start
+of retained identified history in that scope are labelled `existing`: users
+already active at installation, after a retention purge, or after key rotation.
+They are excluded from adoption metrics. Keep `existing_user_days + 7` below
+the raw-event retention period, or no first-observed cohort can mature.
+
+There is no default value action. Insert a `project_settings` row per
+project/server/environment with `value_tool` (successful calls of that tool) or
+`value_mode = 'application'` (explicit `value_completed` events). Without a row,
+value metrics are unavailable rather than zero. Keep the definition immutable
+within a dataset; create a new server/environment key for a changed definition.
+Seven-day activation and week-two retention are half-open windows.
+
+Reports call `mcp_analytics.subject_cohorts_at(cutoff, projects, servers,
+environments, started_from)` with their exclusive range end (capped at now),
+the selected datasets as text arrays, and the range start. Entry and milestones
+use only events before the cutoff, so later events cannot rewrite an earlier
+report. Dataset filters never change how a cohort is classified;
+`started_from` limits which cohorts get activation and return lookups, while
+earlier entries still define the start of history. Every argument is required:
+a NULL returns no rows. The one-argument `subject_cohorts_at(cutoff)` and the
+`subject_cohorts` view (current time) return every dataset. Grafana separately
 excludes incomplete activation and retention observation windows.
 
 `sql/002-demo-roles.sql` creates two NOLOGIN demo roles and grants only the needed
 permissions. The deployment supplies login credentials. The reader can query the
-two approved views and execute the cutoff-aware cohort function, cannot query
-base tables, and cannot write. The function returns only the approved cohort
-columns, has a fixed search path, and revokes default PUBLIC execution. The writer can
+approved views (`grafana_events`, `grafana_settings`, `subject_cohorts`) and
+execute both cohort functions, cannot query base tables, and cannot write. The
+functions return only the approved cohort columns, have a fixed search path, and
+revoke default PUBLIC execution. The writer can
 insert events and read only conflict-key columns. It cannot alter settings or
 delete events. Neither role should own the schema or be a superuser.
 
-Reapply both SQL files when upgrading an existing installation. This adds the
-cohort function and its reader grant without deleting events. The demo command
+Reapply both SQL files when upgrading an existing installation. The schema file
+converges an earlier alpha schema without deleting events: it removes the old
+value-action default, adds `existing_user_days`, and recreates changed cohort
+functions; the roles file restores the reader grants. The demo command
 `pnpm demo:migrate` does this. Independent dashboard-value checks and the
 hand-calculated fixture ledger are described in the repository's
 `docs/dashboard-reconciliation.md`.

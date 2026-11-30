@@ -4,7 +4,10 @@ The reconciliation fixtures have hand-calculated answers for every data panel.
 Expected results live in `test/fixtures/dashboard.mjs`; they are not generated
 from the dashboard SQL or cohort implementation. All data is synthetic and
 separate from the running demo. The baseline interval is
-`[2020-01-01T00:00:00Z, 2020-02-01T00:00:00Z)`, in UTC.
+`[2020-01-01T00:00:00Z, 2020-02-01T00:00:00Z)`, in UTC. The baseline dataset is
+configured with value action `create_report` and `existing_user_days = 0`, so
+its ledger has no existing users; the cases that exercise that window configure
+it explicitly.
 
 ## Baseline event ledger
 
@@ -77,7 +80,8 @@ The activation bars must be **7 eligible users → 6 first attempts → 4 succes
 value actions**. E is the one pending activation. A, B, F, and G have mature
 retention windows; A, F, and G returned: **3 / 4 = 75%**. E is the one pending
 retention observation. The coverage table therefore shows denominators
-`activation eligible=7, activation pending=1, retention eligible=4, retention pending=1`.
+`activation eligible=7, activation pending=1, retention eligible=4, retention pending=1`,
+existing users 0, and value action `create_report (tool)`.
 
 Filtering cohorts uses entry client; filtering activity uses each call's client:
 
@@ -114,6 +118,36 @@ Filtering cohorts uses entry client; filtering activity uses each call's client:
   authorization-only and intermediate-only traffic, application-completion mode,
   and empty clients/projects/ranges.
 
+## Cohort kinds, existing users, and value definitions
+
+- **Cohort filter.** Authorization cohorts are A, B, C, E, F, H; first-observed
+  cohorts are D and G. Authorization only: bars 5/4/3 (E pending; C has no
+  attempt), retention 2/3 (A and F returned, B did not), denominators 5/1/3/1.
+  First observed only: bars 2/2/1, retention 1/1 = 100% (G), nothing pending.
+  Usage panels are unchanged in both.
+- **Later authorization over the full range.** A searches on Jan 1 (unknown
+  client), authorizes on Jan 20 (Claude), and creates a report on Jan 21. The
+  cohort stays first observed on Jan 1 with client unknown: bars 1/1/0, because
+  Jan 21 is outside the seven-day window.
+- **Installation window** (14 days). History starts with A's Jan 1 search, so A
+  and B (Jan 14 23:59:59.999) are existing users. C (Jan 15) is first observed;
+  D's Jan 3 grant is an authorization cohort. Bars 2/2/2; D returned on Jan 12
+  and C did not, so retention is 1/2 = 50%; existing users 2.
+- **Key rotation** (14 days). A (v1, Jan 1) is existing. Version v2 history
+  starts at A's Jan 20 call, so A (v2) and B (v2, Jan 22) are existing too. C
+  (v1, Jan 18) is first observed: bars 1/1/0; existing users 3.
+- **Retention purge** (14 days, purge before Jan 10). Before: A (Jan 1) and B
+  (Jan 11) are existing, D (Jan 20) is first observed and eligible (1/1/0), C
+  (Jan 26) is pending. After the purge A's entry moves to Jan 12 and history
+  starts at B's Jan 11: A, B, and D are existing (3), nothing is eligible, and
+  C stays pending.
+- **No settings row.** The existing-user window falls back to 14 days, so G (Jan
+  1) becomes existing. Bars 6/5 with the value bar unavailable, week-two return
+  unavailable, retention denominators 0, value action `Not configured`.
+- **Mixed definitions.** Two servers, one with `create_report` and one with
+  application completion, both activate (bars 2/2/2); the value action reads
+  `Mixed`.
+
 ## Reproduce and interpret the checks
 
 ```sh
@@ -123,10 +157,10 @@ pnpm test:deployment
 pnpm test:dashboard:browser
 ```
 
-`test:dashboard` runs 25 reconciliation/presentation tests in PGlite. The shared
-verifier checks 297 complete panel result sets across 27 states against real
+`test:dashboard` runs 33 reconciliation/presentation tests in PGlite. The shared
+verifier checks 396 complete panel result sets across 36 states against real
 PostgreSQL 18.7 in the isolated deployment. Grafana's datasource API additionally
-checks the same 297 results using its own SQL macros and returned data frames.
+checks the same 396 results using its own SQL macros and returned data frames.
 The optional browser check logs in as Viewer and verifies full,
 historical, and empty displays, with screenshots under ignored `artifacts/`.
 
@@ -139,11 +173,14 @@ tables also display an em dash; empty rates and duration remain unavailable, not
 
 Reapply both schema and reader grants before loading the updated dashboard:
 `pnpm demo:migrate` for the standalone demo. Existing events are preserved.
-The historical dashboard now calls `mcp_analytics.subject_cohorts_at(cutoff)`;
-the existing `subject_cohorts` view still supplies current-state cohorts.
-The function returns the same approved cohort columns, uses a fixed search path,
-and grants execution only to the reader role. Base-table access stays restricted.
+The dashboard calls `mcp_analytics.subject_cohorts_at(cutoff, projects, servers,
+environments, started_from)` with the selected datasets and range start; the
+one-argument function and the `subject_cohorts` view still supply every dataset.
+The functions return the same approved cohort columns, use a fixed search path,
+and grant execution only to the reader role. Base-table access stays restricted.
 
-Two regressions caught by this reconciliation are fixed: an activation exactly
-at the range end previously entered retention-pending counts, and a later
-authorization previously replaced first-observed entry in earlier reports.
+Regressions caught by this reconciliation are fixed: an activation exactly at
+the range end previously entered retention-pending counts; a later
+authorization previously replaced first-observed entry in earlier reports; and
+it previously re-dated the cohort over the full range as well (entry now uses
+the earliest event).

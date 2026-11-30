@@ -22,7 +22,7 @@ pnpm test
 pnpm test:packages
 ```
 
-The tests cover metadata validation, handler behavior, queue/retry limits, OTLP JSON/Protobuf/gzip, authentication and ingestion limits, SQL permissions, deletion, retention boundaries, Viewer account setup, and the synthetic end-to-end path. Package verification packs the SDK and adapter, installs the tarballs offline in clean temporary consumers outside the workspace, and checks runtime/TypeScript imports and shipped SQL assets.
+The tests cover metadata validation, handler behavior, the MCP adapter against a real `McpServer`, diagnostics and configuration errors, queue/retry limits, OTLP JSON/Protobuf/gzip, authentication and ingestion limits, receiver rejection logging, SQL permissions, cohort classification, deletion, retention boundaries, Viewer account setup, and the synthetic end-to-end path. Package verification packs the SDK and adapter, installs the tarballs offline in clean temporary consumers outside the workspace, and checks runtime/TypeScript imports and shipped SQL assets.
 
 `pnpm test:dashboard` runs the focused dashboard reconciliation checks. The
 [fixture ledger](docs/dashboard-reconciliation.md) records independently
@@ -79,19 +79,35 @@ If Grafana is already installed, use the [Grafana setup guide](grafana/README.md
 
 The core package has **no runtime dependencies**. It observes an existing execution boundary; it does not require tool-schema changes or replacement transports. Build the workspace packages before importing them. The packages are local alpha packages, not published npm artifacts.
 
+For an MCP TypeScript SDK v2 server, wrap `registerTool` once:
+
 ```ts
 import { createAnalytics } from '@mcp-analytics/sdk';
+import { observeTools } from '@mcp-analytics/sdk/mcp';
 
+// Reads MCP_ANALYTICS_PROJECT_ID, MCP_ANALYTICS_SERVER_ID, MCP_ANALYTICS_ENVIRONMENT,
+// MCP_ANALYTICS_ENDPOINT (receiver base URL), MCP_ANALYTICS_WRITE_KEY, and
+// MCP_ANALYTICS_IDENTITY_SECRET (customer-held, >=32 bytes).
+const analytics = createAnalytics({ clients: ['claude', 'chatgpt', 'cursor'] });
+const register = observeTools(server, analytics, {
+  subject: (ctx) => verifiedSubjectFrom(ctx.http?.authInfo), // may be async
+});
+register('create_report', config, handler);
+```
+
+Other execution boundaries call the core API directly; options can also be passed explicitly:
+
+```ts
 const analytics = createAnalytics({
   projectId: 'my-product',
   serverId: 'public-mcp',
   environment: 'production',
-  identitySecret: process.env.ANALYTICS_IDENTITY_SECRET!, // customer-held, >=32 bytes
+  identitySecret: process.env.MCP_ANALYTICS_IDENTITY_SECRET, // customer-held, >=32 bytes
   identityKeyVersion: 'v1',
   tools: ['search_documents', 'create_report'],
   clients: ['claude', 'chatgpt', 'cursor'],
-  endpoint: process.env.ANALYTICS_OTLP_ENDPOINT!, // complete URL ending in /v1/logs
-  writeKey: process.env.ANALYTICS_WRITE_KEY!,
+  endpoint: process.env.MCP_ANALYTICS_ENDPOINT, // base URL; /v1/logs is appended
+  writeKey: process.env.MCP_ANALYTICS_WRITE_KEY,
 });
 
 const result = await analytics.observeTool('create_report', () => existingHandler(args), {
@@ -109,7 +125,7 @@ analytics.recordMilestone('authorization', {
 await analytics.close({ timeoutMs: 2000 });
 ```
 
-`existingHandler` and verified identity resolution belong to your application. The application needs no database driver or database credentials. A custom `sink` callback remains available for advanced integrations and tests. See the [SDK contract and defaults](packages/sdk/README.md), [OTLP profile](packages/sdk/OTLP.md), [receiver](packages/receiver/README.md), and [synthetic server](examples/demo/src/server.ts).
+`existingHandler`, `verifiedSubjectFrom`, and verified identity resolution belong to your application. The application needs no database driver or database credentials. Delivery and configuration problems (a rejected write key or project, unknown tools or clients, a missing identity secret) are reported through `onDiagnostic`, or once each as a process warning when no callback is supplied. Invalid configuration names the failing field, never its value. The demo and receiver keep their own `ANALYTICS_*` variables; the `MCP_ANALYTICS_*` prefix avoids collisions inside host applications. A custom `sink` callback remains available for advanced integrations and tests. See the [SDK contract and defaults](packages/sdk/README.md), [OTLP profile](packages/sdk/OTLP.md), [receiver](packages/receiver/README.md), and [synthetic server](examples/demo/src/server.ts).
 
 For installation outside this workspace, build and pack the SDK, then install its `.tgz` in the application. The server-side adapter is packed separately and includes SQL/setup assets; see its [installation notes](packages/postgres/README.md). These packages have not been published to npm.
 
@@ -125,7 +141,7 @@ ANALYTICS_OTLP_ENDPOINT=http://127.0.0.1:4320/v1/logs pnpm demo:serve
 
 The pinned Collector forwards Protobuf/gzip to the authenticated receiver. Its incoming HTTP port binds only to localhost and has no authentication; secure it separately before exposing it elsewhere. The pipeline preserves metadata and IDs and disables asynchronous exporter queues. See [Collector setup](otel/README.md) for adapting an existing installation and its acknowledgment boundary.
 
-`pnpm test:deployment` builds and starts a separate Compose project with fresh volumes and random localhost ports. It verifies actual Collector forwarding into PostgreSQL, all 44 smoke-query scenarios, 297 exact panel results across 27 reconciliation states in both PostgreSQL and Grafana's datasource, process restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Viewer provisioning. It removes only its own temporary containers and volumes, preserving the existing demo. Docker access and image downloads are required.
+`pnpm test:deployment` builds and starts a separate Compose project with fresh volumes and random localhost ports. It verifies actual Collector forwarding into PostgreSQL, all 44 smoke-query scenarios, 396 exact panel results across 36 reconciliation states in both PostgreSQL and Grafana's datasource, process restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Viewer provisioning. It removes only its own temporary containers and volumes, preserving the existing demo. Docker access and image downloads are required.
 
 `pnpm test:dashboard:browser` adds Chrome checks for rendered fixture values,
 rounding, units, and empty states. It requires `agent-browser` with its Chrome
@@ -133,16 +149,16 @@ runtime and writes screenshots under ignored `artifacts/`. On an existing demo,
 run `pnpm demo:migrate` before refreshing the updated dashboard to apply the
 historical-cohort function and reader grants; existing events are preserved.
 
-Use a separate analytics schema and writer role. Grafana receives a read-only role limited to approved views and the historical-cohort function. Apply the SQL as a database operator, not through the ordinary writer. Configure the value action in `mcp_analytics.project_settings`; the demo chooses successful `create_report` calls. An asynchronous product can choose application mode and explicitly emit `value_completed`. Definitions are immutable per dataset in this alpha: use a new project/server/environment identity for a changed definition.
+Use a separate analytics schema and writer role. Grafana receives a read-only role limited to approved views and the historical-cohort function. Apply the SQL as a database operator, not through the ordinary writer. Configure the value action in `mcp_analytics.project_settings`; the demo chooses successful `create_report` calls. There is no default: a dataset without settings shows value metrics as unavailable and the page labels it `Not configured`. An asynchronous product can choose application mode and explicitly emit `value_completed`. Definitions are immutable per dataset in this alpha: use a new project/server/environment identity for a changed definition.
 
 ## Performance measurements
 
 Run `pnpm bench:performance` for an isolated synthetic SDK, receiver, and database
 benchmark. `pnpm bench:performance --record` also saves a complete baseline in
 `docs/`. See the [results, method, and operating limits](docs/performance-baseline.md).
-The measured fast-dashboard envelope starts at 10,000 retained events; the
-100,000-event stress case exceeds the fixed 2.5-second full-refresh budget.
-The benchmark reports that failure and exits nonzero.
+All seven fixed budgets pass on the reference profile, including a
+100,000-event full refresh (maximum 1.53 s against 2.5 s with concurrent
+writes). The benchmark exits nonzero if any budget is exceeded.
 
 ## Collection and metric boundaries
 
@@ -150,7 +166,7 @@ The benchmark reports that failure and exits nonzero.
 - The execution wrapper emits a summary only after the handler settles, timestamped at its start. Counts therefore describe **observed tool-call summaries**. A crash during execution can leave no event. Auth, validation, and dispatch failures outside the wrapper need explicit hooks. There is no complete pending/timeout/cancellation accounting in this alpha.
 - Successful terminal outcomes enter the success-rate denominator with tool errors and exceptions. Intermediate `input_required` results remain separate attempts. Server duration is not client-perceived latency.
 - The report's **Users** are configured application user or account identities, hashed locally by the SDK's `subject` integration. A shared or service account counts as one user, so this is not necessarily a count of individual people. Unidentified calls remain in usage totals and stay out of user funnels. Declared client identity is not verified host identity.
-- Cohorts freeze their entry client/source. Activation needs seven complete days; week-two return needs 14 complete days after activation. Pending windows are visible. Client filters on activity use the call's client, while adoption uses the cohort-entry client.
+- A cohort starts at the earliest retained authorization or tool call and freezes its entry client/source. Tool-call entries in the first `existing_user_days` (default 14) of retained history are existing users, not new cohorts, so installing on a live product, retention purges, and key rotation do not inflate adoption. Activation needs seven complete days; week-two return needs 14 complete days after activation. Pending windows are visible. Client filters on activity use the call's client, while adoption uses the cohort-entry client; the `Cohort` filter splits adoption into authorization and first-observed cohorts.
 - Cohorts are computed from retained events, not a permanent identity ledger. After entry events expire, first-observed history may be incomplete. Treat first-observed cohorts as bounded by retained history, not first-ever customers. The default 30-day window covers the displayed activation/follow-up windows; longer longitudinal claims require retained cohort history in a later version.
 - Batching is best effort before a committed sink acknowledgment. Queues/retries/flushes are bounded; `getStats()` exposes dropped events and sink errors. Expired/unconfirmed events can still commit if an already-started sink resolves late. Process termination can lose unflushed events. This is not a billing meter.
 
@@ -167,8 +183,8 @@ The operator owns backups, restore access, expiry, and deletion records. Deletio
 - Compose configuration and one-page provisioning assets are structurally checked.
 - Clean SDK/adapter tarball consumers pass runtime and TypeScript checks, with the SQL/setup assets included.
 - An isolated Docker deployment verifies Collector 0.166.0 Protobuf/gzip forwarding into PostgreSQL 18.7, all 44 dashboard-query scenarios, service restarts, SDK exit/flush behavior, backup/restore with deletion reapplication, and Grafana Viewer/dark-theme provisioning.
-- Dashboard reconciliation checks all 11 data panels against hand-calculated answers in PGlite, PostgreSQL 18.7, and Grafana's datasource API. The optional browser verifier checks full, historical, and empty displays.
-- Performance measurements cover SDK overhead and blocked-queue memory, committed OTLP throughput, dashboard query cost, and concurrent writes. The [baseline](docs/performance-baseline.md) records six passed budgets and the 100,000-event refresh limit.
-- The standalone Grafana appearance was verified by the user. The HTTP tests skip explicitly if their environment disallows localhost listeners.
+- Dashboard reconciliation checks all 11 data panels against hand-calculated answers (396 results across 36 states) in PGlite, PostgreSQL 18.7, and Grafana's datasource API. The optional browser verifier checks full, historical, and empty displays.
+- Performance measurements cover SDK overhead and blocked-queue memory, committed OTLP throughput, dashboard query cost, and concurrent writes. The [baseline](docs/performance-baseline.md) records all seven budgets passing.
+- The standalone Grafana appearance was verified by the user before the review fixes; the updated page (header, coverage columns, `Cohort` filter, value-action label) was checked in a browser against the migrated demo. The HTTP tests skip explicitly if their environment disallows localhost listeners.
 
-The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. A public release, license choice, broader SDK/runtime support, and Marketplace packaging remain separate work.
+The [implementation plan](docs/mcp-analytics-standalone-plan.md) records scope, subsequent validation, and the deferred production integration. The [review-fix plan](plans/2026-11-30-review-fixes.md) tracks the remaining alpha work: a MariaDB comparison, schema versioning and an admin CLI, receiver distribution, Apache-2.0 license metadata, and documentation. A public release, broader SDK/runtime support, and Marketplace packaging remain separate work.

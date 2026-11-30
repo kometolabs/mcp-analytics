@@ -1,7 +1,14 @@
 # One-page Grafana overview
 
-`dashboards/overview.json` is the only dashboard. Its source is
-`build-dashboard.mjs`; regenerate it with `node grafana/build-dashboard.mjs`.
+There is one dashboard in two variants, both generated from
+`build-dashboard.mjs` (`node grafana/build-dashboard.mjs`):
+
+- `dashboards/overview.json`: the generic page for existing Grafana
+  installations, headed `MCP analytics · <project> · <server>`.
+- `demo/overview.json`: the same UID, panels, and SQL with a "Synthetic demo"
+  label, description, and tag. The Compose demo mounts this variant.
+
+A test asserts that the two differ only in that label.
 It uses native Grafana analytics panels, Grafana's native dark theme, and the
 built-in PostgreSQL data source. No additional plugin or hosted analytics service
 is required.
@@ -42,15 +49,20 @@ running demo after Grafana upgrades.
 
 ## Layout
 
-- Shared project, server, environment, client, and date filters.
+- Shared project, server, environment, client, cohort, and date filters.
 - Four summary cards: active users, calls, success rate, and p95 duration.
 - One activity trend, compact tool/client breakdowns, a three-step activation
-  view, week-two return, pending cohorts, and coverage/denominator counts.
-- A clear synthetic-data label. It is one page with no separate detail dashboards.
+  view, week-two return, pending cohorts, and a coverage table: identified and
+  known-client call shares, existing users, the four adoption denominators,
+  and the value action in use.
+- In the demo variant, a clear synthetic-data label. It is one page with no
+  separate detail dashboards.
 
-All dropdowns are query-backed. `All` expands the available values using Grafana's
-`sqlstring` formatter; there is no raw SQL interpolation or custom all-value.
-Dependent filters are restricted by their parent project/server/environment.
+The project, server, environment, and client dropdowns are query-backed. `All`
+expands the available values using Grafana's `sqlstring` formatter; there is no
+raw SQL interpolation or custom all-value. Dependent filters are restricted by
+their parent project/server/environment. `Cohort` is a fixed list
+(Authorization, First observed).
 
 ## Measurement rules
 
@@ -60,15 +72,26 @@ counts as one user; the report does not claim a count of individual people.
 
 Request charts filter on the client observed on each call. User cohorts filter
 on the client at cohort entry; later successful calls cannot move the denominator.
+`Cohort` filters the four adoption panels and the adoption denominators in the
+coverage table; usage panels and the existing-user count ignore it. Existing
+users (tool-call entries in the first `existing_user_days` of retained history)
+are never part of adoption.
 Activation includes only cohorts with seven complete days of observation. The
 range end, capped at now, determines the observation cutoff. Week-two return
 requires fourteen complete days after activation and an actual repeat action in
-days 7–14. Open windows are pending, not failed. Unknown identity/client data stays
+days 7-14. Open windows are pending, not failed. Unknown identity/client data stays
 visible in coverage. Empty denominators display as unavailable rather than zero.
 
-Historical adoption queries call `mcp_analytics.subject_cohorts_at(range_end)`
-after capping the end at now. Entry evidence and milestones use only events
-strictly before that time. Reapply the schema and reader grants with
+The value action comes from `project_settings`. "Value action" shows
+`<tool> (tool)` or `Application completion`; `Not configured` when a selected
+dataset has no settings row, in which case "Successful value action" and
+week-two return are unavailable; and `Mixed` when the selection combines
+different definitions.
+
+Adoption queries call `mcp_analytics.subject_cohorts_at(range_end, projects,
+servers, environments, range_start)` after capping the end at now, so other
+datasets and earlier cohorts are not computed. Entry evidence and milestones use
+only events strictly before that time. Reapply the schema and reader grants with
 `pnpm demo:migrate` before refreshing an upgraded demo dashboard; existing data
 is preserved.
 
@@ -80,8 +103,8 @@ human-level identity from a transport session.
 ## Dashboard reconciliation
 
 The [fixture ledger](../docs/dashboard-reconciliation.md) lists hand-calculated
-answers for all 11 data panels. `pnpm test:dashboard` runs 25 focused tests in
-PGlite, and `pnpm test:deployment` compares 297 panel results across 27 states
+answers for all 11 data panels. `pnpm test:dashboard` runs 33 focused tests in
+PGlite, and `pnpm test:deployment` compares 396 panel results across 36 states
 in PostgreSQL 18.7 and through Grafana's own SQL macro expansion and datasource
 response frames. Cases include filters, late events/replays, historical cutoffs,
 identity gaps, and exact observation-window boundaries.
@@ -94,8 +117,10 @@ values in full, historical, and empty states. Screenshots are saved under ignore
 ## Existing Grafana installations
 
 Apply the SQL schema and restricted grants first, then create a PostgreSQL data
-source with UID `mcp-analytics-postgres` and import `overview.json`. Alternatively,
-adapt the two provisioning files. Provide `PG_HOST` (`host:port`), `PG_DATABASE`,
+source with UID `mcp-analytics-postgres` and import the generic
+`dashboards/overview.json`. Alternatively, adapt the two provisioning files and
+mount `dashboards/` instead of `demo/`. Configure a value action for each dataset
+(see the PostgreSQL adapter README); until then value metrics show as unavailable. Provide `PG_HOST` (`host:port`), `PG_DATABASE`,
 `PG_USER`, `PG_PASSWORD`, and `PG_SSLMODE`. The local Compose network uses
 `sslmode=disable`; configure TLS explicitly when using a remote database.
 
