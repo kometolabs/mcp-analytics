@@ -86,25 +86,37 @@ CREATE OR REPLACE VIEW mcp_analytics.grafana_settings WITH (security_barrier = t
 SELECT project_id, server_id, environment, value_mode, value_tool, existing_user_days
 FROM mcp_analytics.project_settings;
 
--- Define and restrict the function atomically, including when this file is run
+-- Define and restrict the functions atomically, including when this file is run
 -- by psql without an outer transaction. Only the approved cohort columns leave
--- this owner-executed function; callers retain no access to the base tables.
+-- these owner-executed functions; callers retain no access to the base tables.
 DO $migration$
 DECLARE
-  procedure regprocedure := to_regprocedure('mcp_analytics.subject_cohorts_at(timestamptz)');
+  procedure regprocedure;
 BEGIN
   -- CREATE OR REPLACE cannot change a result type. Recreate an earlier alpha
   -- function together with its dependent view; the roles file restores grants.
-  IF procedure IS NOT NULL AND pg_catalog.pg_get_function_result(procedure) <> 'TABLE(project_id text, '
-      'server_id text, environment text, subject_hash text, identity_key_version text, subject_type text, '
-      'cohort_started_at timestamp with time zone, cohort_kind text, client_application text, source_tag text, '
-      'first_tool_at timestamp with time zone, activated_at timestamp with time zone, '
-      'returned_week_two_at timestamp with time zone, returned_week_two boolean, value_configured boolean)' THEN
-    DROP VIEW IF EXISTS mcp_analytics.subject_cohorts;
-    DROP FUNCTION mcp_analytics.subject_cohorts_at(timestamptz);
-  END IF;
+  FOREACH procedure IN ARRAY ARRAY[
+    to_regprocedure('mcp_analytics.subject_cohorts_at(timestamptz)'),
+    to_regprocedure('mcp_analytics.subject_cohorts_at(timestamptz, text[], text[], text[], timestamptz)')
+  ] LOOP
+    IF procedure IS NOT NULL AND pg_catalog.pg_get_function_result(procedure) <> 'TABLE(project_id text, '
+        'server_id text, environment text, subject_hash text, identity_key_version text, subject_type text, '
+        'cohort_started_at timestamp with time zone, cohort_kind text, client_application text, source_tag text, '
+        'first_tool_at timestamp with time zone, activated_at timestamp with time zone, '
+        'returned_week_two_at timestamp with time zone, returned_week_two boolean, value_configured boolean)' THEN
+      DROP VIEW IF EXISTS mcp_analytics.subject_cohorts;
+      EXECUTE format('DROP FUNCTION %s', procedure);
+    END IF;
+  END LOOP;
+  -- The canonical cohort logic. Dashboards pass their selected datasets and
+  -- range start, so unrelated datasets never enter the entry scan and only
+  -- cohorts starting in the range get activation and return lookups. Every
+  -- filter is a required plain = ANY so it can use the event indexes; an
+  -- optional (NULL) filter would stop the planner from using them.
   EXECUTE $definition$
-CREATE OR REPLACE FUNCTION mcp_analytics.subject_cohorts_at(cutoff_at timestamptz)
+CREATE OR REPLACE FUNCTION mcp_analytics.subject_cohorts_at(
+  cutoff_at timestamptz, projects text[], servers text[], environments text[], started_from timestamptz
+)
 RETURNS TABLE (
   project_id text, server_id text, environment text, subject_hash text,
   identity_key_version text, subject_type text, cohort_started_at timestamptz,
@@ -116,20 +128,38 @@ RETURNS TABLE (
 LANGUAGE sql STABLE STRICT SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
-WITH entry AS (
-  -- The earliest retained authorization or tool call starts the cohort. On equal
-  -- timestamps an authorization wins, so a later grant never re-dates a cohort.
-  SELECT DISTINCT ON (project_id, server_id, environment, subject_hash, identity_key_version, subject_type)
-    project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
-    occurred_at AS cohort_started_at, kind AS entry_kind, client_application, source_tag
+WITH first_seen AS (
+  -- The earliest retained authorization or tool call starts the cohort. A hash
+  -- aggregate finds its timestamp without sorting every event by text keys.
+  SELECT project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
+    MIN(occurred_at) AS cohort_started_at
   FROM mcp_analytics.events
   WHERE subject_hash IS NOT NULL AND kind IN ('authorization', 'tool_call')
     AND occurred_at < cutoff_at
-  ORDER BY project_id, server_id, environment, subject_hash, identity_key_version, subject_type,
-    occurred_at, CASE WHEN kind = 'authorization' THEN 0 ELSE 1 END, event_id
+    -- Entry and history are computed within a dataset, so dataset filters
+    -- change which cohorts are returned, never how they are classified.
+    AND project_id = ANY (projects) AND server_id = ANY (servers)
+    AND environment = ANY (environments)
+  GROUP BY project_id, server_id, environment, subject_hash, identity_key_version, subject_type
+), entry AS (
+  -- On equal timestamps an authorization wins, then the lowest event ID, so a
+  -- later grant never re-dates a cohort and the entry labels are deterministic.
+  SELECT f.*, pick.entry_kind, pick.client_application, pick.source_tag
+  FROM first_seen f
+  CROSS JOIN LATERAL (
+    SELECT t.kind AS entry_kind, t.client_application, t.source_tag
+    FROM mcp_analytics.events t
+    WHERE t.project_id = f.project_id AND t.server_id = f.server_id AND t.environment = f.environment
+      AND t.subject_hash = f.subject_hash AND t.identity_key_version = f.identity_key_version
+      AND t.subject_type = f.subject_type AND t.occurred_at = f.cohort_started_at
+      AND t.kind IN ('authorization', 'tool_call')
+    ORDER BY CASE WHEN t.kind = 'authorization' THEN 0 ELSE 1 END, t.event_id
+    LIMIT 1
+  ) pick
 ), history AS (
   -- Retained identified history starts at the earliest entry in each identity
   -- scope. It moves after retention purges and restarts after key rotation.
+  -- Entries before started_from still count here.
   SELECT project_id, server_id, environment, identity_key_version,
     MIN(cohort_started_at) AS history_started_at
   FROM entry
@@ -150,6 +180,7 @@ WITH entry AS (
   JOIN history h USING (project_id, server_id, environment, identity_key_version)
   LEFT JOIN mcp_analytics.project_settings s
     ON s.project_id = e.project_id AND s.server_id = e.server_id AND s.environment = e.environment
+  WHERE e.cohort_started_at >= started_from
 )
 SELECT c.project_id, c.server_id, c.environment, c.subject_hash, c.identity_key_version,
   c.subject_type, c.cohort_started_at, c.cohort_kind, c.client_application, c.source_tag,
@@ -191,6 +222,32 @@ LEFT JOIN LATERAL (
     AND ((c.value_mode = 'tool' AND v.kind = 'tool_call' AND v.tool_name = c.value_tool AND v.outcome = 'ok')
       OR (c.value_mode = 'application' AND v.kind = 'value_completed'))
 ) repeat_use ON true;
+$function$
+  $definition$;
+  REVOKE ALL ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz, text[], text[], text[], timestamptz) FROM PUBLIC;
+  -- Kept for compatibility: every dataset and cohort at the cutoff.
+  EXECUTE $definition$
+CREATE OR REPLACE FUNCTION mcp_analytics.subject_cohorts_at(cutoff_at timestamptz)
+RETURNS TABLE (
+  project_id text, server_id text, environment text, subject_hash text,
+  identity_key_version text, subject_type text, cohort_started_at timestamptz,
+  cohort_kind text, client_application text, source_tag text,
+  first_tool_at timestamptz, activated_at timestamptz,
+  returned_week_two_at timestamptz, returned_week_two boolean,
+  value_configured boolean
+)
+LANGUAGE sql STABLE STRICT SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+SELECT c.*
+FROM (
+  SELECT array_agg(DISTINCT project_id) AS projects, array_agg(DISTINCT server_id) AS servers,
+    array_agg(DISTINCT environment) AS environments
+  FROM mcp_analytics.events
+  WHERE subject_hash IS NOT NULL
+) every_dataset
+CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff_at, every_dataset.projects,
+  every_dataset.servers, every_dataset.environments, '-infinity'::timestamptz) c;
 $function$
   $definition$;
   REVOKE ALL ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz) FROM PUBLIC;

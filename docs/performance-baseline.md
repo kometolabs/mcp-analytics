@@ -5,57 +5,81 @@ contain source hashes, environment settings, round/panel samples, CPU/memory/WAL
 measurements, and every budget result. This is a local reference measurement,
 not a production SLA or a maximum-capacity claim.
 
-Run started `2026-11-30T08:00:57.047Z` against commit `3148baf` plus the working-tree changes fingerprinted in JSON. **Six of seven fixed budgets passed.** The 100,000-event full-refresh stress case exceeded the 2.5-second target; the measured starting envelope is 10,000 retained events, including a concurrent 500-events/s burst. No query rewrite is shipped.
+Run started `2026-11-30T15:59:35.990Z` against commit `4bbff77` plus the working-tree changes fingerprinted in JSON (review-fix phases 1-5, including the cohort query rewrite). **All seven fixed budgets passed.** The 100,000-event full refresh, which exceeded the 2.5-second target in the first baseline (5.15 s), now peaks at 1.53 s, including a concurrent 500-events/s burst.
 
 Host: AMD Ryzen 7 7730U with Radeon Graphics, 16 available logical CPUs, 38.6 GiB RAM. Host Node v26.13.0; receiver Node v26.13.1; PostgreSQL 18.7. PostgreSQL used `shared_buffers=128MB`, `work_mem=4MB`, and `fsync`, `synchronous_commit`, and JIT enabled. The container quotas below do not reserve dedicated host cores.
 
 | Fixed budget | Measured | Target | Result |
 |---|---:|---:|---|
-| Added SDK p95, ms | 0.10 | ≤ 1.00 | Pass |
-| Blocked-exporter call p95, ms | 0.17 | ≤ 1.00 | Pass |
-| Retained overflow queue heap, MiB | 0.56 | ≤ 8.00 | Pass |
-| Single-batch OTLP events/s, worst trial | 2,672.35 | ≥ 500.00 | Pass |
-| OTLP batch p95, worst trial, ms | 152.79 | ≤ 250.00 | Pass |
-| Warm SQL panel p95, worst dataset, ms | 843.01 | ≤ 1,000.00 | Pass |
-| Full SQL refresh, worst static/mixed sample, ms | 5,149.98 | ≤ 2,500.00 | **Exceeded** |
+| Added SDK p95, ms | 0.02 | ≤ 1.00 | Pass |
+| Blocked-exporter call p95, ms | 0.02 | ≤ 1.00 | Pass |
+| Retained overflow queue heap, MiB | 0.57 | ≤ 8.00 | Pass |
+| Single-batch OTLP events/s, worst trial | 6,910.67 | ≥ 500.00 | Pass |
+| OTLP batch p95, worst trial, ms | 45.27 | ≤ 250.00 | Pass |
+| Warm SQL panel p95, worst dataset, ms | 404.90 | ≤ 1,000.00 | Pass |
+| Full SQL refresh, worst static/mixed sample, ms | 1,533.71 | ≤ 2,500.00 | Pass |
 
-Budgets were set before measuring and were not relaxed after the stress failure. All normal delivery workloads assert committed counts and zero SDK drops. The blocked-exporter scenario deliberately exercises drop limits.
+Budgets were set before the first measurement and have not been changed. All normal delivery workloads assert committed counts and zero SDK drops. The blocked-exporter scenario deliberately exercises drop limits.
+
+**Host conditions differed between runs.** Panels whose SQL did not change ran 11-45% faster at 100,000 events than in the first baseline (ratios 0.55-0.89), and ingestion was faster too, so part of every improvement below comes from a quieter host. The cohort query change was therefore measured separately in alternating runs in one session (see [Cohort query change](#cohort-query-change)). Compare numbers across runs only with that in mind.
 
 ### SDK with real OTLP delivery
 
 | Rate | Mode | Handler p95, ms | Process CPU, % of one core | RSS after GC, MiB | Peak queued events |
 |---:|---|---:|---:|---:|---:|
-| 100/s | Baseline | 0.03 | 2.32 | 57.52 | — |
-| 100/s | SDK | 0.45 | 14.59 | 89.41 | 128 |
-| 500/s | Baseline | 0.01 | 5.11 | 60.82 | — |
-| 500/s | SDK | 0.30 | 42.84 | 132.77 | 622 |
+| 100/s | Baseline | 0.02 | 2.22 | 58.39 | - |
+| 100/s | SDK | 0.40 | 6.78 | 82.14 | 108 |
+| 500/s | Baseline | 0.01 | 4.95 | 60.53 | - |
+| 500/s | SDK | 0.31 | 15.28 | 110.51 | 536 |
 
-The SDK rows include the process cost of JSON OTLP export, HTTP, and timers. CPU percentages describe average consumed CPU over each short run. RSS includes the Node runtime and native/cached allocations; it is not the retained queue size. Both paced SDK runs ended with zero queued events, drops, retries, and sink errors.
+The SDK rows include the process cost of JSON OTLP export, HTTP, and timers. CPU percentages describe average consumed CPU over each short run. RSS includes the Node runtime and native/cached allocations; it is not the retained queue size. Both paced SDK runs ended with zero queued events, drops, retries, and sink errors. SDK CPU at 500/s fell from 42.84% in the first baseline; most of that comes from full-batch flushing (phase 4.4: about 26 requests instead of about 700 for the same paced load), the rest from host conditions.
 
 ### Committed ingestion
 
 | Method | Events/s range, 3 trials | Worst batch p95, ms | Median receiver CPU, ms / 10k | Median PostgreSQL CPU, ms / 10k | WAL range, MiB / 10k |
 |---|---:|---:|---:|---:|---:|
-| direct-postgres | 4,465–6,569 | 29.08 | 541 | 1,721 | 8.3–8.3 |
-| otlp-json-1 | 2,672–4,437 | 53.75 | 1,472 | 1,619 | 8.3–8.3 |
-| otlp-json-4 | 5,212–11,780 | 152.79 | 1,095 | 1,362 | 8.3–8.3 |
+| direct-postgres | 13,246-13,719 | 8.67 | 31 | 505 | 8.3-8.3 |
+| otlp-json-1 | 6,911-7,881 | 18.13 | 618 | 544 | 8.3-8.3 |
+| otlp-json-4 | 18,435-20,374 | 45.27 | 544 | 547 | 8.3-8.3 |
 
-Cgroup CPU includes service health checks and measurement commands; receiver CPU in the direct-adapter baseline is background activity.
+Cgroup CPU includes service health checks and measurement commands; receiver CPU in the direct-adapter baseline is background activity. The ingestion path did not change in a way that explains the roughly threefold difference from the first baseline; treat it as host variation.
 
 ### Dashboard SQL
 
 | Retained events / subjects | Slowest panel p95, ms | Full refresh p95, ms | Full refresh max, ms | Table + indexes, MiB |
 |---:|---:|---:|---:|---:|
-| 1,000 / 100 | 19.34 | 61.66 | 64.75 | 0.59 |
-| 10,000 / 1,000 | 128.81 | 267.69 | 268.96 | 4.73 |
-| 100,000 / 10,000 | 843.01 | 5,142.48 | 5,149.98 | 46.91 |
+| 1,000 / 100 | 3.97 | 14.78 | 15.95 | 0.59 |
+| 10,000 / 1,000 | 37.51 | 112.72 | 114.50 | 4.77 |
+| 100,000 / 10,000 | 404.90 | 1,493.54 | 1,501.69 | 46.88 |
 
 | Starting → final events during writes | Production | Refresh p95 / max, ms | Refreshes fully during production | SDK drops / retries / sink errors |
 |---:|---|---:|---:|---:|
-| 10,000 → 15,000 | 500/s × 10 s | 479.30 / 479.85 | 3/3 | 0 / 0 / 0 |
-| 100,000 → 115,000 | 500/s × 30 s | 4,932.70 / 4,951.92 | 3/3 | 0 / 0 / 0 |
+| 10,000 → 15,000 | 500/s × 10 s | 109.55 / 112.38 | 3/3 | 0 / 0 / 0 |
+| 100,000 → 115,000 | 500/s × 30 s | 1,530.48 / 1,533.71 | 3/3 | 0 / 0 / 0 |
 
-At 100,000 events the repeated cohort panels dominate refresh cost. Their isolated p95s ranged from 790 to 843 ms; five concurrent readers compete for the database's two-CPU quota. The plans also recorded temporary-file traffic with the default 4 MiB `work_mem`. The full refresh remains the failing budget even though every isolated panel passed. Per-panel plan timings/buffers and cgroup resource readings are included in JSON.
+At 100,000 events the four cohort panels still dominate refresh cost (isolated p95 361-405 ms, first baseline 790-843 ms); the next slowest are Active users, Activity, and Clients (232-247 ms). The cohort panels no longer write temporary files. The three distinct-user panels still do (about 1,000 temporary blocks each), because counting distinct identities sorts with the default 4 MiB `work_mem`. Per-panel plan timings/buffers and cgroup resource readings are included in JSON.
+
+### Cohort query change
+
+The dashboard's cohort panels now call `subject_cohorts_at(cutoff, projects, servers, environments, started_from)`. It skips unselected datasets and does activation/return lookups only for cohorts that start in the range. The benchmark dataset has one dataset and every cohort starts inside the 30-day range, so these filters do not speed it up. The measured gain comes from how each user's cohort entry is found.
+
+Previously, `DISTINCT ON` sorted every identified event by six text keys. Under the database's `en_US.utf8` collation this sort spilled 16.7 MB at the default `work_mem` and took about 340 ms of a roughly 600 ms call at 100,000 events. The planner does not price these collation comparisons, so it did not choose reading the subject index in order. The function now finds each user's first timestamp with a hash aggregate and fetches the entry labels with one ordered `LIMIT 1` lookup. The tie-break rule is unchanged: authorization first, then the lowest event ID.
+
+Measured in a scratch PostgreSQL 18.7 container with the same 2 CPU / 1 GiB limits and 100,000 events, as functions called in alternating rounds within one session:
+
+| Variant | Median per call, ms |
+|---|---:|
+| Previous entry sort (with the new filters) | ~570 |
+| History start via a window function instead of a join | ~573 |
+| Previous entry sort with `SET enable_sort = off` on the function | ~440 |
+| **Hash aggregate + tie-break lookup (shipped)** | **~343** |
+
+Every variant returned exactly the same rows as the previous SQL (`EXCEPT ALL` in both directions). The following did not help and were not adopted:
+
+- Raising `work_mem` to 16 MB made the sort slower (an in-memory quicksort with libc collation).
+- Sorting with `COLLATE "C"` was slower.
+- Joining the follow-up lookups as sets made the planner underestimate a multi-column join as one row and choose runaway nested loops.
+- Lowering `random_page_cost` helped, but describes storage hardware that varies between installations.
 
 ## Method
 
@@ -106,11 +130,13 @@ CPU values are consumed CPU time, not wall time or a reserved core count.
 
 ## Operating guidance
 
-Start with **at most 10,000 total retained events** for the fast-dashboard target
-on this resource profile, using the default 30-second refresh interval. This is
-a measured starting point; measure the installation's own dimensions and load.
-The 100,000-event case exceeds the full-refresh target and needs a larger latency
-allowance or further cohort-query work before claiming that target at that size.
+On this resource profile and the default 30-second refresh interval, **100,000
+total retained events** (10,000 identified users) stay within the fast-dashboard
+target with about 40% headroom; 10,000 events refresh in about 0.1 s. The host
+was quieter than during the first baseline, so expect slower numbers under load.
+Measure the installation's own dimensions and load before relying on a larger
+envelope. Cohort cost grows with identified events and users per selected dataset:
+dataset filters bound the entry scan, and the range bounds the follow-up lookups.
 
 A 500-events/s test lasting seconds does not support that rate over a 30-day
 retention window. Sustained ingestion, larger identity counts, several operators,
@@ -118,16 +144,14 @@ multiple projects, different hardware, cold starts, disk pressure, and Grafana's
 complete rendering path need separate measurements. Watch SDK `queued`,
 `queuedBytes`, `dropped`, `retries`, and `sinkErrors`, receiver rejections, database
 CPU/memory, and query time when changing the workload. Retention is an operator
-command; the demo does not schedule it automatically.
+command; the demo does not schedule it automatically. Do not raise `work_mem`
+for the cohort panels: it made their sort slower on this host.
 
-The workload exposed a false `sinkErrors` count when a healthy delivery reached
-the caller's shorter flush deadline. The SDK now distinguishes that deadline
-from the write attempt's original sink deadline. A timed-out write can still
-acknowledge during a later bounded flush; writes never overlap. A regression
-test covers short and repeated flushes, actual timeout accounting, and late
-acknowledgment. All 121 tests, TypeScript checks, clean package consumers, and
-the isolated PostgreSQL/Grafana deployment checks pass. The canonical cohort SQL
-and dashboard metrics remain unchanged.
+The first baseline exposed a false `sinkErrors` count when a healthy delivery
+reached the caller's shorter flush deadline. The SDK distinguishes that deadline
+from the write attempt's original sink deadline; a regression test covers it.
+All 154 tests pass. The isolated deployment and browser checks have not been
+rerun since the review-fix changes.
 
 ## Reproduce
 
@@ -144,9 +168,10 @@ test/build/benchmark workloads when comparing results. Raw checkpoints and dated
 runs are written under ignored `artifacts/performance/`. `--record` additionally
 writes the complete machine-readable baseline in `docs/`; update this narrative
 when recording a new baseline. Interrupted runs do not replace that baseline.
-The command exits nonzero if any fixed budget is exceeded, including the known
-100,000-event refresh limit; inspect `completed`, `outcome`, and `gates` in JSON
-to distinguish that outcome from an incomplete measurement.
+The command exits nonzero if any fixed budget is exceeded; inspect `completed`,
+`outcome`, and `gates` in JSON to distinguish that outcome from an incomplete
+measurement. `--queries-only` also records `cohortPlan`, the plan of the filtered
+cohort function's SQL with the dashboard's arguments filled in.
 
 References: [Node performance hooks](https://nodejs.org/api/perf_hooks.html),
 [Node process measurements](https://nodejs.org/api/process.html),

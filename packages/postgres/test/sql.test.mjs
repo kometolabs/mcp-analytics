@@ -136,11 +136,15 @@ test('cohort entry is the earliest event; authorization wins only on an equal ti
     event({ kind: 'authorization', clientApplication: 'chatgpt', occurredAt: '2026-11-20T00:00:00.000Z' }),
     event({ subjectHash: 'b'.repeat(64), toolName: 'search_documents', clientApplication: 'claude', occurredAt: '2026-11-05T00:00:00.000Z' }),
     event({ subjectHash: 'b'.repeat(64), kind: 'authorization', clientApplication: 'cursor', occurredAt: '2026-11-05T00:00:00.000Z' }),
+    // Equal-time tool calls: the lowest event ID supplies the entry labels.
+    event({ subjectHash: 'c'.repeat(64), toolName: 'search_documents', clientApplication: 'cursor', sourceTag: 'first', occurredAt: '2026-11-07T00:00:00.000Z' }),
+    event({ subjectHash: 'c'.repeat(64), toolName: 'search_documents', clientApplication: 'chatgpt', sourceTag: 'second', occurredAt: '2026-11-07T00:00:00.000Z' }),
   ]);
   const cohorts = await rows('SELECT * FROM mcp_analytics.subject_cohorts ORDER BY subject_hash');
   assert.deepEqual(cohorts.map(c => [c.cohort_kind, iso(c.cohort_started_at), c.client_application, c.source_tag]), [
     ['first_observed', '2026-11-01T00:00:00.000Z', 'claude', null],
     ['authorization', '2026-11-05T00:00:00.000Z', 'cursor', 'directory'],
+    ['first_observed', '2026-11-07T00:00:00.000Z', 'cursor', 'first'],
   ]);
 });
 
@@ -165,6 +169,48 @@ test('without settings the 14-day existing-user window applies and value metrics
   const configured = await rows('SELECT cohort_kind, value_configured, activated_at FROM mcp_analytics.subject_cohorts');
   assert.ok(configured.every(c => c.value_configured === true && c.cohort_kind !== 'existing'));
   assert.equal(configured.filter(c => c.activated_at !== null).length, 5);
+});
+
+test('filtered cohort function returns the canonical rows for the selected datasets and range', async () => {
+  const subject = letter => ({ subjectHash: letter.repeat(64) });
+  await configure({ days: 3 });
+  await configure({ days: 3, environment: 'test' });
+  await sink([
+    // demo/demo-server/demo: history starts on Nov 1, so b (Nov 2) is existing
+    // even when started_from excludes a's earlier entry.
+    event({ ...subject('a'), occurredAt: '2026-11-01T00:00:00.000Z' }),
+    event({ ...subject('b'), occurredAt: '2026-11-02T00:00:00.000Z' }),
+    event({ ...subject('c'), occurredAt: '2026-11-05T00:00:00.000Z' }),
+    event({ ...subject('c'), occurredAt: '2026-11-06T00:00:00.000Z', clientApplication: 'chatgpt' }),
+    event({ ...subject('d'), kind: 'authorization', occurredAt: '2026-11-02T12:00:00.000Z' }),
+    // Other datasets with their own histories.
+    event({ ...subject('e'), environment: 'test', occurredAt: '2026-11-04T00:00:00.000Z' }),
+    event({ ...subject('f'), environment: 'test', occurredAt: '2026-11-08T00:00:00.000Z' }),
+    event({ ...subject('1'), serverId: 'other-server', occurredAt: '2026-11-06T00:00:00.000Z' }),
+    event({ ...subject('2'), projectId: 'other-project', occurredAt: '2026-11-07T00:00:00.000Z' }),
+    // Events at or after the cutoff are ignored by both functions.
+    event({ ...subject('3'), occurredAt: '2026-11-20T00:00:00.000Z' }),
+  ]);
+  const order = 'ORDER BY project_id, server_id, environment, subject_hash, identity_key_version, subject_type';
+  const canonical = async where => rows(`SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-20T00:00:00Z') WHERE ${where} ${order}`);
+  const filtered = async (...args) => rows(`SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-20T00:00:00Z',
+    $1::text[], $2::text[], $3::text[], $4::timestamptz) ${order}`, args);
+  await db.exec('SET ROLE mcp_reader');
+  const all = await filtered(['demo', 'other-project'], ['demo-server', 'other-server'], ['demo', 'test'], '-infinity');
+  assert.equal(all.length, 8);
+  assert.deepEqual(all, await canonical('true'));
+  // Every argument is required; a missing filter returns no cohorts.
+  assert.deepEqual(await filtered(null, ['demo-server'], ['demo'], '-infinity'), []);
+  const scoped = await filtered(['demo'], ['demo-server'], ['demo', 'test'], '2026-11-02T00:00:00Z');
+  assert.deepEqual(scoped, await canonical(`project_id = 'demo' AND server_id = 'demo-server'
+    AND environment IN ('demo', 'test') AND cohort_started_at >= '2026-11-02T00:00:00Z'`));
+  assert.deepEqual(scoped.map(c => [c.environment, c.subject_hash[0], c.cohort_kind, c.client_application]), [
+    ['demo', 'b', 'existing', 'claude'], ['demo', 'c', 'first_observed', 'claude'],
+    ['demo', 'd', 'authorization', 'claude'], ['test', 'e', 'existing', 'claude'], ['test', 'f', 'first_observed', 'claude'],
+  ]);
+  assert.equal(iso(scoped[1].activated_at), '2026-11-05T00:00:00.000Z');
+  assert.deepEqual(await filtered(['missing'], ['demo-server'], ['demo'], '-infinity'), []);
+  assert.deepEqual(await filtered(['demo'], ['demo-server'], ['demo'], '2026-11-20T00:00:00Z'), []);
 });
 
 test('settings require an explicit value definition and a bounded existing-user window', async () => {
@@ -228,10 +274,14 @@ test('historical cohort function is restricted and cannot be redirected through 
   await configure();
   await sink([event({ toolName: 'search_documents', occurredAt: '2026-11-01T00:00:00.000Z' }),
     event({ kind: 'authorization', clientApplication: 'chatgpt', occurredAt: '2026-11-20T00:00:00.000Z' })]);
+  const filteredSignature = 'mcp_analytics.subject_cohorts_at(timestamptz, text[], text[], text[], timestamptz)';
   const permissions = await rows(`SELECT
     has_function_privilege('mcp_reader', 'mcp_analytics.subject_cohorts_at(timestamptz)', 'EXECUTE') AS reader,
-    has_function_privilege('mcp_writer', 'mcp_analytics.subject_cohorts_at(timestamptz)', 'EXECUTE') AS writer`);
-  assert.deepEqual(permissions, [{ reader: true, writer: false }]);
+    has_function_privilege('mcp_writer', 'mcp_analytics.subject_cohorts_at(timestamptz)', 'EXECUTE') AS writer,
+    has_function_privilege('mcp_reader', $1, 'EXECUTE') AS filtered_reader,
+    has_function_privilege('mcp_writer', $1, 'EXECUTE') AS filtered_writer,
+    has_function_privilege('public', $1, 'EXECUTE') AS filtered_public`, [filteredSignature]);
+  assert.deepEqual(permissions, [{ reader: true, writer: false, filtered_reader: true, filtered_writer: false, filtered_public: false }]);
   await db.exec('SET ROLE mcp_reader');
   await db.exec('CREATE TEMP TABLE events(subject_hash text); SET search_path = pg_temp, public');
   const [historical] = await rows("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-15T00:00:00Z')");
@@ -241,9 +291,13 @@ test('historical cohort function is restricted and cannot be redirected through 
   const [current] = await rows("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z')");
   assert.equal(current.cohort_kind, 'first_observed');
   assert.equal(current.client_application, 'claude');
+  const [filtered] = await rows(`SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z',
+    ARRAY['demo'], ARRAY['demo-server'], ARRAY['demo'], '2026-11-01T00:00:00Z')`);
+  assert.deepEqual(filtered, current);
   await assert.rejects(db.exec('SELECT * FROM mcp_analytics.events'), error => error.code === '42501');
   await db.exec('RESET ROLE; SET search_path = public; DROP TABLE pg_temp.events; SET ROLE mcp_writer');
   await assert.rejects(db.exec("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z')"), error => error.code === '42501');
+  await assert.rejects(db.exec("SELECT * FROM mcp_analytics.subject_cohorts_at('2026-11-25T00:00:00Z', ARRAY['demo'], ARRAY['demo-server'], ARRAY['demo'], '-infinity')"), error => error.code === '42501');
 });
 
 test('deletion and retention immediately update ordinary views', async () => {

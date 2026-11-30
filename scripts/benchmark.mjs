@@ -233,9 +233,14 @@ try {
       pg_indexes_size('mcp_analytics.events')::float8 AS index_bytes,
       pg_total_relation_size('mcp_analytics.events')::float8 AS total_bytes`)).rows[0];
     if (focused) {
+      // The first function body is the filtered canonical overload; explain it
+      // with the dashboard's arguments substituted for its parameters.
       const schema = await readFile(path.join(root, 'sql/001-schema.sql'), 'utf8');
+      const argumentsByName = { cutoff_at: `'${to.toISOString()}'::timestamptz`, projects: "ARRAY['demo']::text[]",
+        servers: "ARRAY['synthetic-mcp']::text[]", environments: "ARRAY['demo']::text[]",
+        started_from: `'${from.toISOString()}'::timestamptz` };
       const body = /AS \$function\$([\s\S]*?)\$function\$/.exec(schema)[1]
-        .replaceAll('cutoff_at', `'${to.toISOString()}'::timestamptz`);
+        .replace(/\b(cutoff_at|projects|servers|environments|started_from)\b/g, name => argumentsByName[name]);
       report.cohortPlan = (await query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${body}`)).rows[0]['QUERY PLAN'][0];
       await save();
     }

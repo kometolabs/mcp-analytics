@@ -14,11 +14,16 @@ WHERE e.occurred_at >= $__timeFrom()::timestamptz
   AND e.kind = 'tool_call'`;
 // Existing users entered before the retained history window closed. They are
 // counted in coverage only; the Cohort variable offers the two new-user kinds.
+// The function receives the selected datasets and range start so it skips
+// other datasets and earlier cohorts; the client filter applies afterwards
+// because the entry client is only known once entry is computed.
 const cohorts = `WITH cutoff AS (
   SELECT LEAST(NOW(), $__timeTo()::timestamptz) AS as_of
 ), in_range AS (
   SELECT c.*, cutoff.as_of
-  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of) c
+  FROM cutoff CROSS JOIN LATERAL mcp_analytics.subject_cohorts_at(cutoff.as_of,
+    ARRAY[\${project:sqlstring}], ARRAY[\${server:sqlstring}], ARRAY[\${environment:sqlstring}],
+    $__timeFrom()::timestamptz) c
   WHERE c.cohort_started_at >= $__timeFrom()::timestamptz
     AND c.cohort_started_at < cutoff.as_of
     AND ${scope('c')}
