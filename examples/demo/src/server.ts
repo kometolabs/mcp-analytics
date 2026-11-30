@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createAnalytics, type EventContext, type EventSink } from '@mcp-analytics/sdk';
+import { createAnalytics, type EventSink } from '@mcp-analytics/sdk';
+import { observeTools } from '@mcp-analytics/sdk/mcp';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { CLIENTS, DEMO, DEMO_SECRET } from './fixtures.js';
@@ -9,8 +10,8 @@ import { CLIENTS, DEMO, DEMO_SECRET } from './fixtures.js';
 export type DemoDelivery = EventSink | { endpoint: string; writeKey: string };
 
 export function createDemo(delivery: DemoDelivery, secret = DEMO_SECRET) {
-  const analytics = createAnalytics({ ...DEMO, identitySecret: secret,
-    tools: ['search_documents', 'create_report'], clients: CLIENTS,
+  // The MCP adapter adds each registered tool to the allowlist.
+  const analytics = createAnalytics({ ...DEMO, identitySecret: secret, clients: CLIENTS,
     sources: ['directory', 'direct'],
     ...(typeof delivery === 'function' ? { sink: delivery } : delivery),
     flushIntervalMs: 250,
@@ -18,28 +19,29 @@ export function createDemo(delivery: DemoDelivery, secret = DEMO_SECRET) {
   const handler = createMcpHandler(({ requestInfo }) => {
     // These headers simulate authenticated context ONLY in this localhost demo.
     const subject = requestInfo?.headers.get('x-demo-subject') ?? 'live-demo-user';
-    const context: EventContext = {
-      subject: { issuer: 'synthetic-demo', id: subject },
-      clientApplication: requestInfo?.headers.get('x-demo-client') ?? 'unknown',
-      sourceTag: 'direct',
-    };
+    const client = requestInfo?.headers.get('x-demo-client') ?? undefined;
     const server = new McpServer({ name: 'synthetic-mcp', version: '0.1.0' });
-    server.registerTool('search_documents', {
+    const register = observeTools(server, analytics, {
+      subject: () => ({ issuer: 'synthetic-demo', id: subject }),
+      // Without the demo header, the client's self-reported clientInfo name is used.
+      context: () => ({ sourceTag: 'direct', ...(client ? { clientApplication: client } : {}) }),
+    });
+    register('search_documents', {
       description: 'Search fictional documents in the synthetic analytics demo.',
       inputSchema: z.object({ query: z.string().max(500) }),
-    }, async ({ query }) => analytics.observeTool('search_documents', async () => {
+    }, async ({ query }) => {
       await delay(12);
       return { content: [{ type: 'text' as const, text: `Fictional result for: ${query}` }] };
-    }, context));
-    server.registerTool('create_report', {
+    });
+    register('create_report', {
       description: 'Create a fictional report. All results are synthetic.',
       inputSchema: z.object({ title: z.string().max(500), simulate: z.enum(['ok', 'tool_error', 'exception']).default('ok') }),
-    }, async ({ title, simulate }) => analytics.observeTool('create_report', async () => {
+    }, async ({ title, simulate }) => {
       await delay(25);
       if (simulate === 'exception') throw new Error(title);
       return { content: [{ type: 'text' as const, text: `Fictional report: ${title}` }],
         ...(simulate === 'tool_error' ? { isError: true } : {}) };
-    }, context));
+    });
     return server;
   });
   return { analytics, handler, async close() { await handler.close(); await analytics.close(); } };

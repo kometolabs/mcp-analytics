@@ -5,6 +5,13 @@ import { decodeOtlpJson, decodeOtlpProtobuf } from '@mcp-analytics/sdk/otlp';
 import { byteLimit, invalidConfiguration, positiveInteger, ReceiverError } from './errors.js';
 
 export { serveOtlpReceiver, type OtlpServerOptions } from './http.js';
+export { createRejectionLog, type RejectionLogOptions } from './rejections.js';
+
+/** Outcome of one ingestion request: the HTTP status and decoded event count. */
+export interface ReceiverResult {
+  status: number;
+  events: number;
+}
 
 export interface OtlpReceiverOptions {
   projectId: string;
@@ -17,6 +24,8 @@ export interface OtlpReceiverOptions {
   readTimeoutMs?: number;
   writeTimeoutMs?: number;
   healthcheck?: () => Promise<unknown>;
+  /** Called after every non-health request; errors it throws are ignored. */
+  onResult?: (result: ReceiverResult) => void;
 }
 
 type Encoding = 'json' | 'protobuf';
@@ -120,7 +129,8 @@ export function createOtlpHandler(options: OtlpReceiverOptions): (request: Reque
   if (!options || typeof options.projectId !== 'string' || !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/.test(options.projectId) ||
       typeof options.writeKey !== 'string' || !/^[\x21-\x7e]{16,4096}$/.test(options.writeKey) ||
       typeof options.sink !== 'function' ||
-      (options.healthcheck !== undefined && typeof options.healthcheck !== 'function')) invalidConfiguration();
+      (options.healthcheck !== undefined && typeof options.healthcheck !== 'function') ||
+      (options.onResult !== undefined && typeof options.onResult !== 'function')) invalidConfiguration();
   const maxBodyBytes = positiveInteger(options.maxBodyBytes, 1_048_576);
   const maxEvents = positiveInteger(options.maxEvents, 1000);
   const maxRequests = positiveInteger(options.maxConcurrentRequests, 16);
@@ -131,17 +141,27 @@ export function createOtlpHandler(options: OtlpReceiverOptions): (request: Reque
   const expectedKey = Buffer.from(options.writeKey);
   const sink = options.sink;
   const healthcheck = options.healthcheck;
+  const onResult = options.onResult;
   let requests = 0;
   let writes = 0;
+  const report = (result: Response, events: number): Response => {
+    if (onResult) {
+      try { onResult({ status: result.status, events }); } catch { /* reporting never affects ingestion */ }
+    }
+    return result;
+  };
 
   return async request => {
     const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
     const encoding: Encoding = mediaType === 'application/x-protobuf' ? 'protobuf' : 'json';
-    if (requests >= maxRequests) return response(encoding, new ReceiverError(503, 14, 'Analytics receiver is busy'));
+    if (requests >= maxRequests) return report(response(encoding, new ReceiverError(503, 14, 'Analytics receiver is busy')), 0);
     requests += 1;
+    let decodedEvents = 0;
+    let health = false;
     try {
       const path = new URL(request.url).pathname;
       if (path === '/health' && request.method === 'GET') {
+        health = true;
         if (healthcheck) await within(Promise.resolve().then(healthcheck), writeTimeoutMs, NOOP, unavailable());
         return new Response('{"status":"ok"}', { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       }
@@ -169,13 +189,14 @@ export function createOtlpHandler(options: OtlpReceiverOptions): (request: Reque
           ? decodeOtlpProtobuf(body)
           : decodeOtlpJson(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)));
       } catch { throw genericFailure(); }
+      decodedEvents = decoded.length;
       if (decoded.length > maxEvents) throw new ReceiverError(413, 8, 'Analytics batch exceeds the configured limit');
       let events: AnalyticsEvent[];
       try { events = decoded.map(validateEvent); } catch { throw genericFailure(); }
       if (events.some(event => event.projectId !== projectId)) {
         throw new ReceiverError(403, 7, 'Analytics project is not authorized');
       }
-      if (events.length === 0) return response(encoding);
+      if (events.length === 0) return report(response(encoding), 0);
       if (request.signal.aborted) throw genericFailure();
       if (writes >= maxWrites) throw new ReceiverError(503, 14, 'Analytics receiver is busy');
       writes += 1;
@@ -185,9 +206,11 @@ export function createOtlpHandler(options: OtlpReceiverOptions): (request: Reque
       void write.then(() => { writes -= 1; }, () => { writes -= 1; });
       try { await within(write, writeTimeoutMs, NOOP, unavailable()); }
       catch { throw unavailable(); }
-      return response(encoding);
+      return report(response(encoding), events.length);
     } catch (error) {
-      return response(encoding, error instanceof ReceiverError ? error : unavailable());
+      const failure = response(encoding, error instanceof ReceiverError ? error : unavailable());
+      // A failed health check is not an ingestion result.
+      return health ? failure : report(failure, decodedEvents);
     } finally { requests -= 1; }
   };
 }

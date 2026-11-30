@@ -55,22 +55,49 @@ test('normal endpoint/key configuration emits only hashed metadata over OTLP', a
 });
 
 test('rejects invalid or ambiguous transport configuration before any request', () => {
-  for (const invalid of [
-    { endpoint: undefined }, { writeKey: undefined }, { writeKey: '' },
-    { writeKey: 'key\r\nAuthorization: private' }, { endpoint: `file:///${canary}` },
-    { endpoint: `https://user:${canary}@example.test/v1/logs` },
-    { endpoint: `https://example.test/v1/logs?token=${canary}` },
-    { endpoint: `https://example.test/v1/logs#${canary}` },
-    { requestTimeoutMs: 0 }, { requestTimeoutMs: Infinity },
-    { sink: async () => {} },
+  for (const [invalid, field] of [
+    [{ endpoint: undefined }, 'endpoint'], [{ writeKey: undefined }, 'writeKey'], [{ writeKey: '' }, 'writeKey'],
+    [{ writeKey: `key\r\nAuthorization: ${canary}` }, 'writeKey'], [{ endpoint: `file:///${canary}` }, 'endpoint'],
+    [{ endpoint: `https://user:${canary}@example.test/v1/logs` }, 'endpoint'],
+    [{ endpoint: `https://example.test/v1/logs?token=${canary}` }, 'endpoint'],
+    [{ endpoint: `https://example.test/v1/logs#${canary}` }, 'endpoint'],
+    [{ requestTimeoutMs: 0 }, 'requestTimeoutMs'], [{ requestTimeoutMs: Infinity }, 'requestTimeoutMs'],
+    [{ sink: async () => {} }, 'sink cannot be combined'],
   ]) {
     assert.throws(() => createAnalytics({ ...config, ...invalid }), error => {
-      assert.equal(error.message, 'Invalid analytics configuration');
+      assert.ok(error.message.startsWith(`Invalid analytics configuration: ${field} `), error.message);
       assert.ok(!String(error).includes(canary));
       return true;
     });
   }
-  assert.throws(() => createOtlpSink({ endpoint, writeKey, fetch: 'invalid' }), /Invalid OTLP configuration/);
+  assert.throws(() => createOtlpSink({ endpoint, writeKey, fetch: 'invalid' }), { message: 'Invalid OTLP configuration: fetch must be a function' });
+  assert.throws(() => createOtlpSink({ endpoint, writeKey, timeoutMs: 0 }), /^TypeError: Invalid OTLP configuration: timeoutMs must be/);
+});
+
+test('permanent rejections and exhausted retries map to delivery diagnostics', async t => {
+  const cases = [
+    [() => ack({ message: canary }, 401), { code: 'authentication_failed', events: 2, status: 401 }],
+    [() => ack({ message: canary }, 403), { code: 'project_rejected', events: 2, status: 403 }],
+    [() => ack({ message: canary }, 400), { code: 'delivery_rejected', events: 2, status: 400 }],
+    [() => new Response(null, { status: 307, headers: { location: 'https://elsewhere.test' } }), { code: 'delivery_rejected', events: 2, status: 307 }],
+    [() => ack({ partialSuccess: { rejectedLogRecords: 1, errorMessage: canary } }), { code: 'delivery_rejected', events: 2 }],
+    [() => ack({}, 503), { code: 'delivery_failed', events: 2 }],
+  ];
+  for (const [respond, expected] of cases) {
+    const seen = [];
+    // The SDK captures fetch at creation, so mock it first.
+    t.mock.method(globalThis, 'fetch', async () => respond());
+    const analytics = createAnalytics({ ...config, maxRetries: 1, retryDelayMs: 1,
+      onDiagnostic: diagnostic => seen.push(diagnostic) });
+    try {
+      await analytics.observeTool('search', () => true);
+      await analytics.observeTool('search', () => true);
+      await analytics.flush();
+    } finally { await analytics.close(); t.mock.restoreAll(); }
+    await delay(1);
+    assert.deepEqual(seen, [expected], expected.code);
+    assert.equal(JSON.stringify(seen).includes(canary), false);
+  }
 });
 
 test('explicit OTLP sink validates the complete batch before transport', async () => {
@@ -217,4 +244,34 @@ test('a fetch implementation ignoring abort cannot cause overlapping requests', 
   release(ack());
   await analytics.close();
   assert.equal(analytics.getStats().sent, 1);
+});
+
+test('base endpoints receive /v1/logs and endpoint/write key fall back to the environment', async t => {
+  const urls = [];
+  const fetchMock = async (input, init) => { urls.push(String(input)); assert.equal(init.headers.Authorization, `Bearer ${writeKey}`); return ack(); };
+  for (const [configured, expected] of [
+    ['http://localhost:4319', 'http://localhost:4319/v1/logs'], ['http://localhost:4319/', 'http://localhost:4319/v1/logs'],
+    ['https://collector.test/otel/', 'https://collector.test/otel/v1/logs'], [endpoint, endpoint],
+  ]) {
+    urls.length = 0;
+    await createOtlpSink({ endpoint: configured, writeKey, fetch: fetchMock })([event()]);
+    assert.deepEqual(urls, [expected]);
+  }
+  t.mock.method(globalThis, 'fetch', fetchMock);
+  urls.length = 0;
+  const env = { MCP_ANALYTICS_ENDPOINT: 'http://localhost:4319', MCP_ANALYTICS_WRITE_KEY: writeKey };
+  const analytics = createAnalytics({ ...config, endpoint: undefined, writeKey: undefined, env });
+  await analytics.observeTool('search', () => true);
+  await analytics.close();
+  assert.deepEqual(urls, ['http://localhost:4319/v1/logs']);
+  for (const [overrides, message] of [
+    [{ env: {} }, 'endpoint is required unless sink is supplied (set the option or MCP_ANALYTICS_ENDPOINT)'],
+    [{ env: { MCP_ANALYTICS_ENDPOINT: 'http://localhost:4319' } }, 'writeKey is required unless sink is supplied (set the option or MCP_ANALYTICS_WRITE_KEY)'],
+    [{ env: { ...env, MCP_ANALYTICS_ENDPOINT: `ftp://${canary}` } }, 'MCP_ANALYTICS_ENDPOINT must be an absolute http or https URL'],
+    [{ env: { ...env, MCP_ANALYTICS_WRITE_KEY: `${canary} with spaces` } }, 'MCP_ANALYTICS_WRITE_KEY must be 1-4096 characters'],
+  ]) assert.throws(() => createAnalytics({ ...config, endpoint: undefined, writeKey: undefined, ...overrides }), error => {
+    assert.ok(error.message.startsWith(`Invalid analytics configuration: ${message}`), error.message);
+    assert.ok(!error.message.includes(canary));
+    return true;
+  });
 });

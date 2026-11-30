@@ -274,3 +274,43 @@ test('receiver CLI requires a project and names invalid variables without echoin
     return true;
   });
 });
+
+test('onResult reports status and decoded event counts for ingestion requests only', async () => {
+  const results = [];
+  const receive = handler(async () => {}, { onResult: result => { results.push(result); throw new Error('ignored'); } });
+  assert.equal((await receive(request([fixture, { ...fixture, eventId: '1af6d5a3-9652-46db-84ee-3a1c655fc3b6' }]))).status, 200);
+  assert.equal((await receive(request([fixture], { headers: { authorization: 'Bearer wrong-key-1234567890' } }))).status, 401);
+  assert.equal((await receive(request([{ ...fixture, projectId: 'other' }]))).status, 403);
+  assert.equal((await receive(request([fixture], { url: 'http://receiver/elsewhere' }))).status, 404);
+  assert.equal((await receive(new Request('http://receiver/health'))).status, 200);
+  assert.deepEqual(results, [{ status: 200, events: 2 }, { status: 401, events: 0 }, { status: 403, events: 1 }, { status: 404, events: 0 }]);
+  const unhealthy = handler(async () => {}, { healthcheck: async () => { throw new Error('down'); }, onResult: result => results.push(result) });
+  assert.equal((await unhealthy(new Request('http://receiver/health'))).status, 503);
+  assert.equal(results.length, 4, 'health checks are not ingestion results');
+});
+
+test('rejection log reports the first rejection per status, then periodic summaries without values', async t => {
+  const { createRejectionLog } = await import('../dist/index.js');
+  const messages = [];
+  const log = createRejectionLog({ log: message => messages.push(message), intervalMs: 10 });
+  t.after(() => log.close());
+  log.record({ status: 200, events: 5 });
+  log.record({ status: 401, events: 0 });
+  log.record({ status: 401, events: 0 });
+  log.record({ status: 401, events: 0 });
+  log.record({ status: 413, events: 0 });
+  log.record({ status: 499, events: 3 });
+  log.record({ status: 499, events: 4 });
+  assert.deepEqual(messages, [
+    'Analytics receiver rejected a request: HTTP 401 (check the write key), 0 events. Later rejections with this status are summarized periodically.',
+    'Analytics receiver rejected a request: HTTP 413 (reduce the batch or request size), 0 events. Later rejections with this status are summarized periodically.',
+    'Analytics receiver rejected a request: HTTP 499, 3 events. Later rejections with this status are summarized periodically.',
+  ]);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(messages[3], 'Analytics receiver rejections since the last summary: HTTP 401 (check the write key): 2 requests, 0 events; HTTP 499: 1 request, 4 events.');
+  assert.equal(messages.length, 4, 'quiet intervals log nothing');
+  log.record({ status: 403, events: 1 });
+  log.record({ status: 403, events: 2 });
+  log.close();
+  assert.equal(messages.at(-1), 'Analytics receiver rejections since the last summary: HTTP 403 (check ANALYTICS_PROJECT_ID and the sender projectId): 1 request, 2 events.');
+});

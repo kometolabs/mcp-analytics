@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { createPostgresSink } from '@mcp-analytics/postgres';
-import { createOtlpHandler, serveOtlpReceiver } from './index.js';
+import { createOtlpHandler, createRejectionLog, serveOtlpReceiver } from './index.js';
 
 /** Names the variables to fix; it never contains their values. */
 export class ReceiverConfigurationError extends Error {
@@ -66,6 +66,8 @@ export async function startReceiverFromEnv(env: NodeJS.ProcessEnv = process.env)
     ...(env.PGPASSWORD === undefined ? {} : { password: env.PGPASSWORD }),
   });
   db.on('error', () => { console.error('Analytics database connection failed.'); });
+  // Rejected senders are visible to operators without logging bodies or keys.
+  const rejections = createRejectionLog({ log: message => console.warn(message) });
   let serving;
   try {
     const handler = createOtlpHandler({
@@ -73,13 +75,15 @@ export async function startReceiverFromEnv(env: NodeJS.ProcessEnv = process.env)
       writeKey: config.writeKey,
       sink: createPostgresSink((sql, values) => db.query(sql, values)),
       healthcheck: () => db.query('SELECT 1'),
+      onResult: rejections.record,
     });
     serving = await serveOtlpReceiver({ handler, host: config.host, port: config.port });
-  } catch (error) { await db.end(); throw error; }
+  } catch (error) { rejections.close(); await db.end(); throw error; }
   let closing: Promise<void> | undefined;
   return { ...serving, close() {
     closing ??= (async () => {
       await serving.close();
+      rejections.close();
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([

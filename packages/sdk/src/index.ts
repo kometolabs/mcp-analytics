@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { createOtlpTransport, getOtlpFailure, type OtlpSinkOptions } from './otlp.js';
+import { createOtlpTransport, getOtlpFailure, type ConfigurationFailure, type OtlpSinkOptions } from './otlp.js';
 
 export type { OtlpSinkOptions } from './otlp.js';
 
@@ -43,14 +43,50 @@ export interface AnalyticsEvent {
 
 export type EventSink = (events: readonly AnalyticsEvent[]) => Promise<void>;
 
+/**
+ * Delivery and configuration signals. They never contain submitted values,
+ * identities, tool names, or response bodies: only a code, an event count, and
+ * an HTTP status where one was received.
+ */
+export type DiagnosticCode =
+  | 'authentication_failed' // HTTP 401: check the write key.
+  | 'project_rejected' // HTTP 403: the receiver is configured for another project.
+  | 'delivery_rejected' // Another permanent rejection; the batch was discarded.
+  | 'delivery_failed' // Retries or the queue lifetime were exhausted.
+  | 'queue_full' // The bounded queue had no room.
+  | 'unknown_tool' // A tool name outside `tools` was recorded as __unknown_tool__.
+  | 'unknown_client' // A client label outside `clients` was recorded as unknown.
+  | 'invalid_context' // A context resolver failed or returned invalid data; the event was dropped.
+  | 'identity_unavailable' // No identity secret; subject and operation hashes were omitted.
+  | 'closed'; // Telemetry after close, or events still queued when close ended.
+
+export interface Diagnostic {
+  readonly code: DiagnosticCode;
+  readonly events: number;
+  readonly status?: number;
+}
+
+/** Context, or a resolver for it. A resolver may be async; it runs while the handler executes. */
+export type ContextInput = EventContext | (() => EventContext | undefined | Promise<EventContext | undefined>);
+
 interface AnalyticsOptions {
-  projectId: string;
-  serverId: string;
-  environment: string;
-  identitySecret: string;
+  /** Falls back to MCP_ANALYTICS_PROJECT_ID. */
+  projectId?: string;
+  /** Falls back to MCP_ANALYTICS_SERVER_ID. */
+  serverId?: string;
+  /** Falls back to MCP_ANALYTICS_ENVIRONMENT. */
+  environment?: string;
+  /**
+   * Falls back to MCP_ANALYTICS_IDENTITY_SECRET. Without a secret, subject and
+   * operation hashes are omitted and `identity_unavailable` is reported.
+   */
+  identitySecret?: string;
   identityKeyVersion?: string;
-  tools: readonly string[];
+  /** Tool aliases; the MCP adapter adds registered tools automatically. */
+  tools?: readonly string[];
   clients?: readonly string[];
+  /** Maps observed client names (matched ignoring case) to configured clients. */
+  clientAliases?: Readonly<Record<string, string>>;
   sources?: readonly string[];
   maxQueueEvents?: number;
   maxQueueBytes?: number;
@@ -62,20 +98,38 @@ interface AnalyticsOptions {
   sinkTimeoutMs?: number;
   flushTimeoutMs?: number;
   now?: () => Date;
+  /**
+   * Receives delivery and configuration diagnostics asynchronously. Errors it
+   * throws are ignored. Without it, the SDK emits one process warning per
+   * configuration-class code; pass `() => {}` to silence them.
+   */
+  onDiagnostic?: (diagnostic: Diagnostic) => void;
+  /** Replaces process.env for the MCP_ANALYTICS_* fallbacks, mainly in tests. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export type AnalyticsConfig = AnalyticsOptions & (
-  | { endpoint: string; writeKey: string; requestTimeoutMs?: number; sink?: never }
+  | {
+    /** OTLP logs URL or base URL; `/v1/logs` is appended unless present. Falls back to MCP_ANALYTICS_ENDPOINT. */
+    endpoint?: string;
+    /** Falls back to MCP_ANALYTICS_WRITE_KEY. */
+    writeKey?: string;
+    requestTimeoutMs?: number;
+    sink?: never;
+  }
   | { sink: EventSink; endpoint?: never; writeKey?: never; requestTimeoutMs?: never }
 );
 
-/** Standard OTLP export, also available as an explicit sink for advanced use. */
-export function createOtlpSink(options: OtlpSinkOptions): EventSink {
-  const transport = createOtlpTransport(options);
+function validatedSink(transport: EventSink): EventSink {
   return async (events) => {
     const canonical = Object.freeze(events.map(validateEvent));
     await transport(canonical);
   };
+}
+
+/** Standard OTLP export, also available as an explicit sink for advanced use. */
+export function createOtlpSink(options: OtlpSinkOptions): EventSink {
+  return validatedSink(createOtlpTransport(options));
 }
 
 export interface AnalyticsStats {
@@ -85,6 +139,10 @@ export interface AnalyticsStats {
   dropped: number;
   retries: number;
   sinkErrors: number;
+  /** Tool names outside the `tools` allowlist, recorded as __unknown_tool__. */
+  unknownTools: number;
+  /** Client labels outside the `clients` allowlist, recorded as unknown. */
+  unknownClients: number;
 }
 
 export interface FlushOptions {
@@ -92,8 +150,13 @@ export interface FlushOptions {
 }
 
 export interface Analytics {
-  observeTool<T>(toolName: string, handler: () => T | Promise<T>, context?: EventContext | (() => EventContext)): Promise<T>;
-  recordMilestone(kind: 'authorization' | 'value_completed', context?: EventContext | (() => EventContext), options?: { toolName?: string }): void;
+  observeTool<T>(toolName: string, handler: () => T | Promise<T>, context?: ContextInput): Promise<T>;
+  recordMilestone(kind: 'authorization' | 'value_completed', context?: ContextInput, options?: { toolName?: string }): void;
+  /**
+   * Adds static tool aliases to the allowlist, for example at registration.
+   * Never pass names received from clients.
+   */
+  allowTools(names: readonly string[]): void;
   flush(options?: FlushOptions): Promise<void>;
   close(options?: FlushOptions): Promise<void>;
   getStats(): AnalyticsStats;
@@ -191,17 +254,134 @@ interface SinkAttempt {
   timeoutCounted: boolean;
 }
 
-function integerOption(value: number | undefined, fallback: number, min: number): number {
+const ALIAS_RULE = 'must be 1-64 ASCII letters, digits, underscores, dots, or hyphens, starting with a letter, digit, or underscore';
+const INTEGER_LIMIT = 2_147_483_647;
+const MAX_TOOLS = 1000;
+const MAX_CLIENT_LABEL = 256;
+
+// Messages name the field and its rule only, never the configured value.
+const configurationFailure: ConfigurationFailure = (problem) => {
+  throw new TypeError(`Invalid analytics configuration: ${problem}`);
+};
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+/** An explicit option wins; an empty environment variable counts as unset. */
+function fromEnvironment(value: unknown, env: Environment, name: string, variable: string): { value: unknown; label: string } {
+  if (value !== undefined) return { value, label: name };
+  const fallback = env[variable];
+  return fallback === undefined || fallback === '' ? { value: undefined, label: name } : { value: fallback, label: variable };
+}
+
+function requiredAlias(value: unknown, env: Environment, name: string, variable: string): string {
+  const option = fromEnvironment(value, env, name, variable);
+  if (option.value === undefined) configurationFailure(`${name} is required (set the option or ${variable})`);
+  return aliasOption(option.label, option.value);
+}
+
+function aliasOption(name: string, value: unknown): string {
+  if (!isSlug(value)) configurationFailure(`${name} ${ALIAS_RULE}`);
+  return value;
+}
+
+function integerOption(name: string, value: number | undefined, fallback: number, min: number): number {
   const actual = value ?? fallback;
-  if (!Number.isSafeInteger(actual) || actual < min || actual > 2_147_483_647) throw new TypeError('Invalid analytics configuration');
+  if (!Number.isSafeInteger(actual) || actual < min || actual > INTEGER_LIMIT) {
+    configurationFailure(`${name} must be an integer from ${min} to ${INTEGER_LIMIT}`);
+  }
   return actual;
 }
 
-function configuredSet(value: readonly string[] | undefined): Set<string> {
-  if (value !== undefined && !Array.isArray(value)) throw new TypeError('Invalid analytics configuration');
+function configuredList(name: string, value: readonly string[] | undefined): readonly string[] {
+  if (value !== undefined && (!Array.isArray(value) || value.length > MAX_TOOLS)) {
+    configurationFailure(`${name} must be an array of at most ${MAX_TOOLS} aliases`);
+  }
   const values = value ?? [];
-  if (values.length > 1000 || values.some((item) => !isSlug(item))) throw new TypeError('Invalid analytics configuration');
-  return new Set(values);
+  values.forEach((item, index) => { if (!isSlug(item)) configurationFailure(`${name}[${index}] ${ALIAS_RULE}`); });
+  return values;
+}
+
+function secretOption(name: string, value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') configurationFailure(`${name} must be a string of at least 32 bytes`);
+  const bytes = Buffer.byteLength(value);
+  if (bytes < 32) configurationFailure(`${name} must contain at least 32 bytes`);
+  if (bytes > 4096) configurationFailure(`${name} must contain at most 4096 bytes`);
+  return value;
+}
+
+/** Case-insensitive lookup from observed client names to configured client aliases. */
+function clientLookup(clients: readonly string[], aliases: unknown): Map<string, string> {
+  const lookup = new Map<string, string>();
+  clients.forEach((client, index) => {
+    const key = client.toLowerCase();
+    if (lookup.has(key)) configurationFailure(`clients[${index}] duplicates another client when compared ignoring case`);
+    lookup.set(key, client);
+  });
+  if (aliases === undefined) return lookup;
+  if (aliases === null || typeof aliases !== 'object' || Array.isArray(aliases)) configurationFailure('clientAliases must be an object');
+  Object.entries(aliases).forEach(([name, target], index) => {
+    if (name.length === 0 || name.length > MAX_CLIENT_LABEL) configurationFailure(`clientAliases entry ${index} must have a name of 1-${MAX_CLIENT_LABEL} characters`);
+    if (typeof target !== 'string' || !clients.includes(target)) configurationFailure(`clientAliases entry ${index} must map to a configured client`);
+    const key = name.toLowerCase();
+    const existing = lookup.get(key);
+    if (existing !== undefined && existing !== target) configurationFailure(`clientAliases entry ${index} conflicts with another client or alias when compared ignoring case`);
+    lookup.set(key, target);
+  });
+  return lookup;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return value !== null && (typeof value === 'object' || typeof value === 'function')
+    && typeof (value as { then?: unknown }).then === 'function';
+}
+
+// Configuration-class codes warn once per instance when no callback is set.
+// Transient delivery failures do not warn.
+const WARNINGS: Partial<Record<DiagnosticCode, string>> = {
+  authentication_failed: 'the analytics receiver rejected the write key (HTTP 401). Check writeKey and the receiver ANALYTICS_WRITE_KEY.',
+  project_rejected: 'the analytics receiver rejected the project (HTTP 403). Check projectId and the receiver ANALYTICS_PROJECT_ID.',
+  delivery_rejected: 'the analytics receiver permanently rejected a batch, which was discarded. Check the endpoint and the receiver logs.',
+  unknown_tool: 'a tool name is not in the tools allowlist; it was recorded as __unknown_tool__.',
+  invalid_context: 'an event context was invalid or its resolver failed; the event was dropped.',
+  identity_unavailable: 'identitySecret is not configured; subject and operation hashes were omitted.',
+};
+
+function warningCode(code: DiagnosticCode): string {
+  return `MCP_ANALYTICS_${code.toUpperCase()}`;
+}
+
+/** Marks a failure of customer context resolution, not of the SDK itself. */
+class ContextFailure extends Error {}
+
+/** An observation whose context may still be resolving. */
+interface Pending {
+  occurredAt: string;
+  context: EventContext | undefined | Promise<EventContext | undefined>;
+}
+
+/**
+ * Copies the supported context fields once, so later changes to the caller's
+ * objects cannot alter the event. Accessor errors surface as context failures.
+ */
+function snapshot(value: unknown): EventContext | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== 'object') throw new ContextFailure();
+  try {
+    const { subject, clientApplication, sourceTag, operationId } = value as EventContext;
+    const copy: EventContext = {};
+    if (subject !== undefined) {
+      if (subject === null || typeof subject !== 'object') throw new Error();
+      const { issuer, tenant, id, type } = subject;
+      copy.subject = { issuer, id };
+      if (tenant !== undefined) copy.subject.tenant = tenant;
+      if (type !== undefined) copy.subject.type = type;
+    }
+    if (clientApplication !== undefined) copy.clientApplication = clientApplication;
+    if (sourceTag !== undefined) copy.sourceTag = sourceTag;
+    if (operationId !== undefined) copy.operationId = operationId;
+    return copy;
+  } catch { throw new ContextFailure(); }
 }
 
 function waitFor(promise: Promise<void>, timeoutMs: number): Promise<boolean> {
@@ -222,62 +402,129 @@ function sleep(timeoutMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, timeoutMs));
 }
 
-export function createAnalytics(config: AnalyticsConfig): Analytics {
-  if (!config || !isSlug(config.projectId) || !isSlug(config.serverId) || !isSlug(config.environment) || !validSecret(config.identitySecret)) throw new TypeError('Invalid analytics configuration');
-  const { projectId, serverId, environment, identitySecret } = config;
-  const identityKeyVersion = config.identityKeyVersion ?? 'v1';
-  if (!isSlug(identityKeyVersion) || (config.now !== undefined && typeof config.now !== 'function')) throw new TypeError('Invalid analytics configuration');
-  const tools = configuredSet(config.tools);
-  const clients = configuredSet(config.clients);
-  const sources = configuredSet(config.sources);
-  const maxQueueEvents = integerOption(config.maxQueueEvents, 1000, 1);
-  const maxQueueBytes = integerOption(config.maxQueueBytes, 1_048_576, 1);
-  const batchSize = Math.min(integerOption(config.batchSize, 100, 1), maxQueueEvents);
-  const flushIntervalMs = integerOption(config.flushIntervalMs, 1000, 0);
-  const maxRetries = integerOption(config.maxRetries, 3, 0);
-  const retryDelayMs = integerOption(config.retryDelayMs, 100, 1);
-  const maxRetryAgeMs = integerOption(config.maxRetryAgeMs, 30_000, 1);
-  const sinkTimeoutMs = integerOption(config.sinkTimeoutMs, 2000, 1);
-  const flushTimeoutMs = integerOption(config.flushTimeoutMs, 5000, 1);
+function outcomeOf(result: unknown): Outcome {
+  if (result !== null && typeof result === 'object') {
+    const candidate = result as { isError?: unknown; resultType?: unknown };
+    if (candidate.isError === true) return 'tool_error';
+    if (candidate.resultType === 'input_required') return 'input_required';
+  }
+  return 'ok';
+}
+
+export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
+  if (config === null || typeof config !== 'object') configurationFailure('options must be an object');
+  if (config.env !== undefined && (config.env === null || typeof config.env !== 'object')) configurationFailure('env must be an object');
+  const env: Environment = config.env ?? process.env;
+  const projectId = requiredAlias(config.projectId, env, 'projectId', 'MCP_ANALYTICS_PROJECT_ID');
+  const serverId = requiredAlias(config.serverId, env, 'serverId', 'MCP_ANALYTICS_SERVER_ID');
+  const environment = requiredAlias(config.environment, env, 'environment', 'MCP_ANALYTICS_ENVIRONMENT');
+  const secret = fromEnvironment(config.identitySecret, env, 'identitySecret', 'MCP_ANALYTICS_IDENTITY_SECRET');
+  const identitySecret = secretOption(secret.label, secret.value);
+  const identityKeyVersion = aliasOption('identityKeyVersion', config.identityKeyVersion ?? 'v1');
+  if (config.now !== undefined && typeof config.now !== 'function') configurationFailure('now must be a function');
+  if (config.onDiagnostic !== undefined && typeof config.onDiagnostic !== 'function') configurationFailure('onDiagnostic must be a function');
+  const tools = new Set(configuredList('tools', config.tools));
+  const clients = clientLookup(configuredList('clients', config.clients), config.clientAliases);
+  const sources = new Set(configuredList('sources', config.sources));
+  const maxQueueEvents = integerOption('maxQueueEvents', config.maxQueueEvents, 1000, 1);
+  const maxQueueBytes = integerOption('maxQueueBytes', config.maxQueueBytes, 1_048_576, 1);
+  const batchSize = Math.min(integerOption('batchSize', config.batchSize, 100, 1), maxQueueEvents);
+  const flushIntervalMs = integerOption('flushIntervalMs', config.flushIntervalMs, 1000, 0);
+  const maxRetries = integerOption('maxRetries', config.maxRetries, 3, 0);
+  const retryDelayMs = integerOption('retryDelayMs', config.retryDelayMs, 100, 1);
+  const maxRetryAgeMs = integerOption('maxRetryAgeMs', config.maxRetryAgeMs, 30_000, 1);
+  const sinkTimeoutMs = integerOption('sinkTimeoutMs', config.sinkTimeoutMs, 2000, 1);
+  const flushTimeoutMs = integerOption('flushTimeoutMs', config.flushTimeoutMs, 5000, 1);
   let sink: EventSink;
-  try {
-    if (config.sink !== undefined) {
-      if (typeof config.sink !== 'function' || config.endpoint !== undefined || config.writeKey !== undefined || config.requestTimeoutMs !== undefined) throw new Error();
-      sink = config.sink;
-    } else {
-      sink = createOtlpSink({ endpoint: config.endpoint, writeKey: config.writeKey,
-        timeoutMs: integerOption(config.requestTimeoutMs, sinkTimeoutMs, 1) });
+  if (config.sink !== undefined) {
+    if (typeof config.sink !== 'function') configurationFailure('sink must be a function');
+    if (config.endpoint !== undefined || config.writeKey !== undefined || config.requestTimeoutMs !== undefined) {
+      configurationFailure('sink cannot be combined with endpoint, writeKey, or requestTimeoutMs');
     }
-  } catch { throw new TypeError('Invalid analytics configuration'); }
+    sink = config.sink;
+  } else {
+    const endpoint = fromEnvironment(config.endpoint, env, 'endpoint', 'MCP_ANALYTICS_ENDPOINT');
+    const writeKey = fromEnvironment(config.writeKey, env, 'writeKey', 'MCP_ANALYTICS_WRITE_KEY');
+    if (endpoint.value === undefined) configurationFailure('endpoint is required unless sink is supplied (set the option or MCP_ANALYTICS_ENDPOINT)');
+    if (writeKey.value === undefined) configurationFailure('writeKey is required unless sink is supplied (set the option or MCP_ANALYTICS_WRITE_KEY)');
+    const timeoutMs = integerOption('requestTimeoutMs', config.requestTimeoutMs, sinkTimeoutMs, 1);
+    // Rule messages name the environment variable when the value came from one.
+    const fail: ConfigurationFailure = problem => configurationFailure(problem
+      .replace(/^endpoint /, `${endpoint.label} `).replace(/^writeKey /, `${writeKey.label} `));
+    // Queued events were validated and frozen at enqueue, so the internal
+    // transport sends them without validating each one again.
+    sink = createOtlpTransport({ endpoint: endpoint.value as string, writeKey: writeKey.value as string, timeoutMs }, fail, 'requestTimeoutMs');
+  }
   const now = config.now ?? (() => new Date());
-  const counts = { sent: 0, dropped: 0, retries: 0, sinkErrors: 0 };
+  const onDiagnostic = config.onDiagnostic;
+  const counts = { sent: 0, dropped: 0, retries: 0, sinkErrors: 0, unknownTools: 0, unknownClients: 0 };
+  const warned = new Set<DiagnosticCode>();
   let queue: Entry[] = [];
   let queueBytes = 0;
   let accepting = true;
   let activeSink: SinkAttempt | undefined;
   let activePump: Promise<void> | undefined;
   let closePromise: Promise<void> | undefined;
+  // A flush sends events queued up to its latest call. Under continuous load,
+  // later arrivals wait for the next flush and form full batches instead of a
+  // stream of tiny requests.
+  let flushCutoff = 0;
 
-  function remove(entries: readonly Entry[], reason: 'sent' | 'dropped'): void {
+  function diagnose(code: DiagnosticCode, events: number, status?: number): void {
+    if (events <= 0) return;
+    if (onDiagnostic) {
+      const diagnostic: Diagnostic = Object.freeze(status === undefined ? { code, events } : { code, events, status });
+      // Deliver outside the SDK's own state changes and the caller's tool path.
+      queueMicrotask(() => { try { onDiagnostic(diagnostic); } catch { /* callback errors never affect telemetry */ } });
+      return;
+    }
+    const message = WARNINGS[code];
+    if (message === undefined || warned.has(code)) return;
+    warned.add(code);
+    try {
+      process.emitWarning(`MCP analytics: ${message} Later ${code} diagnostics from this instance are not repeated; pass onDiagnostic to handle or silence them.`,
+        { type: 'McpAnalyticsWarning', code: warningCode(code) });
+    } catch { /* a warning must never affect telemetry or tools */ }
+  }
+
+  function drop(code: DiagnosticCode, events = 1, status?: number): void {
+    counts.dropped += events;
+    diagnose(code, events, status);
+  }
+
+  function remove(entries: readonly Entry[], reason: 'sent' | 'dropped'): number {
+    if (entries.length === 0) return 0;
     const selected = new Set(entries);
+    let removed = 0;
     queue = queue.filter((entry) => {
       if (!selected.has(entry)) return true;
       queueBytes -= entry.bytes;
       counts[reason] += 1;
+      removed += 1;
       return false;
     });
+    return removed;
   }
 
   function expire(): void {
+    // Entries keep their insertion order and original queuedAt, so the oldest
+    // is first and an unexpired head means nothing has expired.
+    const head = queue[0];
+    if (head === undefined) return;
     const time = performance.now();
-    remove(queue.filter((entry) => time - entry.queuedAt >= maxRetryAgeMs), 'dropped');
+    if (time - head.queuedAt < maxRetryAgeMs) return;
+    let count = 1;
+    while (count < queue.length && time - queue[count]!.queuedAt >= maxRetryAgeMs) count += 1;
+    for (const entry of queue.splice(0, count)) queueBytes -= entry.bytes;
+    drop('delivery_failed', count);
   }
 
   function enqueue(event: AnalyticsEvent): void {
     expire();
+    if (!accepting) { drop('closed'); return; }
     const bytes = Buffer.byteLength(JSON.stringify(event));
-    if (!accepting || queue.length >= maxQueueEvents || bytes > maxQueueBytes - queueBytes) {
-      counts.dropped += 1;
+    if (queue.length >= maxQueueEvents || bytes > maxQueueBytes - queueBytes) {
+      drop('queue_full');
       return;
     }
     const time = performance.now();
@@ -285,39 +532,86 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
     queueBytes += bytes;
   }
 
-  function makeEvent(kind: EventKind, context?: EventContext | (() => EventContext), toolName?: string): AnalyticsEvent {
-    const resolved = typeof context === 'function' ? context() : context;
-    const date = now();
+  /** Captures the time and starts context resolution; async resolvers run concurrently with the handler. */
+  function begin(context: ContextInput | undefined): Pending {
+    let resolved: unknown;
+    let pendingContext: Pending['context'];
+    try {
+      resolved = typeof context === 'function' ? context() : context;
+      if (isThenable(resolved)) {
+        const promise = Promise.resolve(resolved).then(snapshot);
+        promise.catch(() => {}); // Observed by finish(); never an unhandled rejection.
+        pendingContext = promise;
+      } else pendingContext = snapshot(resolved);
+    } catch { throw new ContextFailure(); }
+    // A clock failure is an SDK failure, not a context failure.
+    return { occurredAt: now().toISOString(), context: pendingContext };
+  }
+
+  function buildEvent(kind: EventKind, resolved: EventContext | undefined, occurredAt: string, toolName?: string,
+    outcome?: Outcome, durationMs?: number): AnalyticsEvent {
     const event: AnalyticsEvent = {
-      schemaVersion: 1,
-      eventId: randomUUID(),
-      projectId,
-      serverId,
-      environment,
-      occurredAt: date.toISOString(),
-      kind,
+      schemaVersion: 1, eventId: randomUUID(), projectId, serverId, environment, occurredAt, kind,
       clientApplication: 'unknown',
     };
-    if (toolName !== undefined) event.toolName = tools.has(toolName) ? toolName : '__unknown_tool__';
+    const unknownTool = toolName !== undefined && !tools.has(toolName);
+    if (toolName !== undefined) event.toolName = unknownTool ? '__unknown_tool__' : toolName;
+    if (outcome !== undefined) event.outcome = outcome;
+    if (durationMs !== undefined) event.durationMs = durationMs;
+    let unknownClient = false;
+    let identityUnavailable = false;
     if (resolved !== undefined) {
-      if (resolved === null || typeof resolved !== 'object') throw new Error();
-      const { subject, clientApplication, sourceTag, operationId } = resolved;
-      if (clientApplication !== undefined && clients.has(clientApplication)) event.clientApplication = clientApplication;
-      if (sourceTag !== undefined && sources.has(sourceTag)) event.sourceTag = sourceTag;
-      if (subject !== undefined) {
-        const { issuer, tenant, id, type = 'user' } = subject;
-        const identity: Subject = { issuer, id, type };
-        if (tenant !== undefined) identity.tenant = tenant;
-        event.subjectHash = hashSubject(identitySecret, projectId, identity);
-        event.subjectType = type;
-        event.identityKeyVersion = identityKeyVersion;
-      }
-      if (operationId !== undefined) {
-        if (!rawString(operationId)) throw new Error();
-        event.operationHash = createHmac('sha256', identitySecret).update(JSON.stringify(['operation', projectId, operationId])).digest('hex');
-      }
+      try {
+        const { subject, clientApplication, sourceTag, operationId } = resolved;
+        if (clientApplication !== undefined) {
+          const label = typeof clientApplication === 'string' && clientApplication.length <= MAX_CLIENT_LABEL
+            ? clientApplication.toLowerCase() : undefined;
+          const configured = label === undefined ? undefined : clients.get(label);
+          if (configured !== undefined) event.clientApplication = configured;
+          // An explicit 'unknown' is an honest answer, not a missing alias.
+          else unknownClient = label !== 'unknown';
+        }
+        if (sourceTag !== undefined && sources.has(sourceTag)) event.sourceTag = sourceTag;
+        if (subject !== undefined) {
+          if (identitySecret === undefined) identityUnavailable = true;
+          else {
+            const { issuer, tenant, id, type = 'user' } = subject;
+            const identity: Subject = { issuer, id, type };
+            if (tenant !== undefined) identity.tenant = tenant;
+            event.subjectHash = hashSubject(identitySecret, projectId, identity);
+            event.subjectType = type;
+            event.identityKeyVersion = identityKeyVersion;
+          }
+        }
+        if (operationId !== undefined) {
+          if (!rawString(operationId)) throw new Error();
+          if (identitySecret === undefined) identityUnavailable = true;
+          else event.operationHash = createHmac('sha256', identitySecret).update(JSON.stringify(['operation', projectId, operationId])).digest('hex');
+        }
+      } catch { throw new ContextFailure(); }
     }
-    return event;
+    const validated = validateEvent(event);
+    // Count allowlist misses only for events that are actually built.
+    if (unknownTool) { counts.unknownTools += 1; diagnose('unknown_tool', 1); }
+    if (unknownClient) { counts.unknownClients += 1; diagnose('unknown_client', 1); }
+    if (identityUnavailable) diagnose('identity_unavailable', 1);
+    return validated;
+  }
+
+  /** Context failures are diagnosed; clock and validation failures only count as drops. */
+  function dropFailedEvent(error: unknown): void {
+    if (error instanceof ContextFailure) drop('invalid_context');
+    else counts.dropped += 1;
+  }
+
+  /** Builds and enqueues the event once its context is available; never blocks the caller. */
+  function finish(pending: Pending, kind: EventKind, toolName?: string, outcome?: Outcome, durationMs?: number): void {
+    const complete = (resolved: EventContext | undefined) => {
+      try { enqueue(buildEvent(kind, resolved, pending.occurredAt, toolName, outcome, durationMs)); }
+      catch (error) { dropFailedEvent(error); }
+    };
+    if (pending.context instanceof Promise) pending.context.then(complete, () => drop('invalid_context'));
+    else complete(pending.context);
   }
 
   function startSink(entries: readonly Entry[]): void {
@@ -331,10 +625,16 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
     }, (error: unknown) => {
       if (!attempt.timeoutCounted) counts.sinkErrors += 1;
       const failure = getOtlpFailure(error);
-      if (failure?.retryable === false) { remove(entries, 'dropped'); return; }
+      if (failure?.retryable === false) {
+        const removed = remove(entries, 'dropped');
+        const code = failure.status === 401 ? 'authentication_failed'
+          : failure.status === 403 ? 'project_rejected' : 'delivery_rejected';
+        diagnose(code, removed, failure.status);
+        return;
+      }
       const time = performance.now();
       const exhausted = entries.filter((entry) => entry.attempts > maxRetries || time - entry.queuedAt >= maxRetryAgeMs);
-      remove(exhausted, 'dropped');
+      diagnose('delivery_failed', remove(exhausted, 'dropped'));
       for (const entry of entries) {
         const backoff = retryDelayMs * 2 ** Math.min(entry.attempts - 1, 20);
         const remaining = Math.max(0, maxRetryAgeMs - (time - entry.queuedAt));
@@ -345,10 +645,17 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
     });
   }
 
+  /** Entries covered by the current flush; the queue is ordered by queuedAt. */
+  function flushable(): Entry[] {
+    let count = 0;
+    while (count < queue.length && queue[count]!.queuedAt <= flushCutoff) count += 1;
+    return queue.slice(0, count);
+  }
+
   async function pump(deadline: number): Promise<void> {
     while (performance.now() < deadline) {
       expire();
-      if (queue.length === 0) return;
+      if (queue.length === 0 || queue[0]!.queuedAt > flushCutoff) return;
       if (activeSink) {
         const attempt = activeSink;
         const sinkDeadline = attempt.startedAt + sinkTimeoutMs;
@@ -373,12 +680,13 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
         continue;
       }
       const time = performance.now();
-      const ready = queue.filter((entry) => entry.nextAttemptAt <= time).slice(0, batchSize);
+      const eligible = flushable();
+      const ready = eligible.filter((entry) => entry.nextAttemptAt <= time).slice(0, batchSize);
       if (ready.length > 0) {
         startSink(ready);
         continue;
       }
-      const next = Math.min(...queue.map((entry) => entry.nextAttemptAt));
+      const next = Math.min(...eligible.map((entry) => entry.nextAttemptAt));
       await sleep(Math.max(1, Math.min(next - time, deadline - time)));
     }
   }
@@ -387,6 +695,7 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
     const timeoutMs = options.timeoutMs ?? flushTimeoutMs;
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0) return;
     const deadline = performance.now() + Math.min(timeoutMs, 2_147_483_647);
+    flushCutoff = performance.now();
     if (!activePump) {
       const task = pump(deadline);
       activePump = task;
@@ -401,50 +710,50 @@ export function createAnalytics(config: AnalyticsConfig): Analytics {
   timer?.unref();
 
   return {
-    async observeTool<T>(toolName: string, handler: () => T | Promise<T>, context?: EventContext | (() => EventContext)): Promise<T> {
-      let event: AnalyticsEvent | undefined;
+    async observeTool<T>(toolName: string, handler: () => T | Promise<T>, context?: ContextInput): Promise<T> {
+      let pending: Pending | undefined;
       try {
-        if (accepting) event = makeEvent('tool_call', context, toolName);
-        else counts.dropped += 1;
-      } catch {
-        counts.dropped += 1;
+        if (accepting) pending = begin(context);
+        else drop('closed');
+      } catch (error) {
+        dropFailedEvent(error);
       }
       const started = performance.now();
       let result: T;
       try {
         result = await handler();
       } catch (error) {
-        try {
-          if (event) enqueue(validateEvent({ ...event, outcome: 'exception', durationMs: Math.max(0, performance.now() - started) }));
-        } catch { counts.dropped += 1; }
+        if (pending) finish(pending, 'tool_call', toolName, 'exception', Math.max(0, performance.now() - started));
         throw error;
       }
-      try {
-        if (event) {
-          let outcome: Outcome = 'ok';
-          if (result !== null && typeof result === 'object') {
-            const candidate = result as { isError?: unknown; resultType?: unknown };
-            if (candidate.isError === true) outcome = 'tool_error';
-            else if (candidate.resultType === 'input_required') outcome = 'input_required';
-          }
-          enqueue(validateEvent({ ...event, outcome, durationMs: Math.max(0, performance.now() - started) }));
-        }
-      } catch { counts.dropped += 1; }
+      if (pending) {
+        const durationMs = Math.max(0, performance.now() - started);
+        let outcome: Outcome | undefined;
+        try { outcome = outcomeOf(result); } catch { counts.dropped += 1; }
+        if (outcome !== undefined) finish(pending, 'tool_call', toolName, outcome, durationMs);
+      }
       return result;
     },
     recordMilestone(kind, context, options = {}): void {
       try {
         if (kind !== 'authorization' && kind !== 'value_completed') throw new Error();
-        if (!accepting) { counts.dropped += 1; return; }
-        enqueue(validateEvent(makeEvent(kind, context, options.toolName)));
-      } catch { counts.dropped += 1; }
+        if (!accepting) { drop('closed'); return; }
+        finish(begin(context), kind, options.toolName);
+      } catch (error) { dropFailedEvent(error); }
+    },
+    allowTools(names): void {
+      if (!Array.isArray(names)) configurationFailure('allowTools expects an array of tool aliases');
+      names.forEach((name, index) => { if (!isSlug(name)) configurationFailure(`tool name ${index} ${ALIAS_RULE}`); });
+      const added = names.filter((name) => !tools.has(name));
+      if (tools.size + new Set(added).size > MAX_TOOLS) configurationFailure(`tools must contain at most ${MAX_TOOLS} aliases`);
+      for (const name of added) tools.add(name);
     },
     flush,
     close(options = {}): Promise<void> {
       if (!closePromise) {
         accepting = false;
         if (timer) clearInterval(timer);
-        closePromise = flush(options).finally(() => { remove([...queue], 'dropped'); });
+        closePromise = flush(options).finally(() => { diagnose('closed', remove([...queue], 'dropped')); });
       }
       return closePromise;
     },

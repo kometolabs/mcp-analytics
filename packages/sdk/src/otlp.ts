@@ -2,7 +2,7 @@ import { encodeOtlpJson } from './otlp-protocol.js';
 import type { AnalyticsEvent, EventSink } from './index.js';
 
 export interface OtlpSinkOptions {
-  /** Complete OTLP logs URL, normally ending in /v1/logs. */
+  /** OTLP logs URL, or a base URL to which /v1/logs is appended. */
   endpoint: string;
   writeKey: string;
   timeoutMs?: number;
@@ -13,6 +13,8 @@ export interface OtlpSinkOptions {
 interface DeliveryFailure {
   retryable: boolean;
   retryAfterMs: number;
+  /** HTTP status of a rejected response; absent for network and acknowledgment failures. */
+  status?: number;
 }
 
 // Classification is private, so arbitrary exceptions from application sinks do
@@ -22,9 +24,9 @@ const RESPONSE_LIMIT = 16_384;
 const TIMER_LIMIT = 2_147_483_647;
 const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 
-function deliveryError(retryable: boolean, retryAfterMs = 0): Error {
+function deliveryError(retryable: boolean, retryAfterMs = 0, status?: number): Error {
   const error = new Error('OTLP event delivery failed');
-  failures.set(error, Object.freeze({ retryable, retryAfterMs }));
+  failures.set(error, Object.freeze(status === undefined ? { retryable, retryAfterMs } : { retryable, retryAfterMs, status }));
   return error;
 }
 
@@ -33,22 +35,35 @@ export function getOtlpFailure(error: unknown): Readonly<DeliveryFailure> | unde
     ? failures.get(error) : undefined;
 }
 
-function configuration(options: OtlpSinkOptions): {
+/** Reports a configuration rule by field name; never include the value. */
+export type ConfigurationFailure = (problem: string) => never;
+
+const otlpConfigurationFailure: ConfigurationFailure = problem => {
+  throw new TypeError(`Invalid OTLP configuration: ${problem}`);
+};
+
+function parseEndpoint(value: string): URL | undefined {
+  try { return new URL(value); } catch { return undefined; }
+}
+
+function configuration(options: OtlpSinkOptions, fail: ConfigurationFailure, timeoutName: string): {
   endpoint: string; writeKey: string; timeoutMs: number; fetch: typeof globalThis.fetch;
 } {
-  try {
-    if (!options || typeof options.endpoint !== 'string' || options.endpoint.length > 4096) throw new Error();
-    const endpoint = new URL(options.endpoint);
-    if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw new Error();
-    if (typeof options.writeKey !== 'string' || options.writeKey.length > 4096 || !/^[A-Za-z0-9._~+/-]+=*$/.test(options.writeKey)) throw new Error();
-    const timeoutMs = options.timeoutMs ?? 2000;
-    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > TIMER_LIMIT) throw new Error();
-    const fetchImpl = options.fetch ?? globalThis.fetch;
-    if (typeof fetchImpl !== 'function') throw new Error();
-    return { endpoint: endpoint.href, writeKey: options.writeKey, timeoutMs, fetch: fetchImpl };
-  } catch {
-    throw new TypeError('Invalid OTLP configuration');
+  if (options === null || typeof options !== 'object') fail('options must be an object');
+  const endpointRule = 'endpoint must be an absolute http or https URL of at most 4096 characters without credentials, query, or fragment';
+  if (typeof options.endpoint !== 'string' || options.endpoint.length > 4096) fail(endpointRule);
+  const endpoint = parseEndpoint(options.endpoint);
+  if (!endpoint || !['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) fail(endpointRule);
+  // A base URL such as https://collector.example:4318 receives the standard logs path.
+  if (!endpoint.pathname.endsWith('/v1/logs')) endpoint.pathname = `${endpoint.pathname.replace(/\/+$/, '')}/v1/logs`;
+  if (typeof options.writeKey !== 'string' || options.writeKey.length > 4096 || !/^[A-Za-z0-9._~+/-]+=*$/.test(options.writeKey)) {
+    fail('writeKey must be 1-4096 characters of letters, digits, or ._~+/- with optional trailing =');
   }
+  const timeoutMs = options.timeoutMs ?? 2000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > TIMER_LIMIT) fail(`${timeoutName} must be an integer from 1 to ${TIMER_LIMIT}`);
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  if (typeof fetchImpl !== 'function') fail('fetch must be a function');
+  return { endpoint: endpoint.href, writeKey: options.writeKey, timeoutMs, fetch: fetchImpl };
 }
 
 function retryAfter(value: string | null): number {
@@ -108,8 +123,9 @@ async function acknowledgement(response: Response): Promise<void> {
 }
 
 /** Internal transport. Public createOtlpSink validates canonical events first. */
-export function createOtlpTransport(options: OtlpSinkOptions): EventSink {
-  const config = configuration(options);
+export function createOtlpTransport(options: OtlpSinkOptions,
+  fail: ConfigurationFailure = otlpConfigurationFailure, timeoutName = 'timeoutMs'): EventSink {
+  const config = configuration(options, fail, timeoutName);
   return async (events: readonly AnalyticsEvent[]) => {
     if (events.length === 0) return;
     let body: string;
@@ -129,7 +145,7 @@ export function createOtlpTransport(options: OtlpSinkOptions): EventSink {
         const retryable = RETRYABLE_STATUS.has(response.status);
         const retryAfterMs = retryable ? retryAfter(response.headers.get('retry-after')) : 0;
         cancel(response);
-        throw deliveryError(retryable, retryAfterMs);
+        throw deliveryError(retryable, retryAfterMs, response.status);
       }
       await acknowledgement(response);
     } catch (error) {

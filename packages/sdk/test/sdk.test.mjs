@@ -74,12 +74,25 @@ test('HMAC separates projects, namespaces, subject types, and tuple components',
   assert.throws(() => hashSubject(secret, 'demo', { ...subject, id: '' }), { message: 'Invalid subject configuration' });
 });
 
-test('fails configuration early without echoing configuration secrets', () => {
-  for (const overrides of [
-    { identitySecret: canary.slice(0, 10) }, { clients: ['person@example.test'] },
-    { tools: ['https://secret.example.test'] }, { maxQueueEvents: -1 }, { batchSize: 0 },
-    { maxRetries: 0.5 }, { retryDelayMs: 0 }, { now: 'invalid' },
-  ]) assert.throws(() => setup(overrides), (error) => error.message === 'Invalid analytics configuration' && !String(error).includes(canary));
+test('fails configuration early with field-specific messages that never echo values', () => {
+  for (const [overrides, expected] of [
+    [{ identitySecret: canary.slice(0, 10) }, 'identitySecret must contain at least 32 bytes'],
+    [{ identitySecret: canary.repeat(200) }, 'identitySecret must contain at most 4096 bytes'],
+    [{ identitySecret: 42 }, 'identitySecret must be a string of at least 32 bytes'],
+    [{ projectId: canary + '@' }, 'projectId must be 1-64 ASCII letters'],
+    [{ identityKeyVersion: 'unsafe/key' }, 'identityKeyVersion must be 1-64 ASCII letters'],
+    [{ clients: ['claude', `${canary}@example.test`] }, 'clients[1] must be 1-64 ASCII letters'],
+    [{ tools: 'search' }, 'tools must be an array of at most 1000 aliases'],
+    [{ maxQueueEvents: -1 }, 'maxQueueEvents must be an integer from 1 to 2147483647'],
+    [{ batchSize: 0 }, 'batchSize must be an integer from 1'], [{ maxRetries: 0.5 }, 'maxRetries must be an integer from 0'],
+    [{ retryDelayMs: 0 }, 'retryDelayMs must be an integer from 1'], [{ now: canary }, 'now must be a function'],
+    [{ onDiagnostic: canary }, 'onDiagnostic must be a function'], [{ sink: canary }, 'sink must be a function'],
+  ]) assert.throws(() => setup(overrides), (error) => {
+    assert.ok(error instanceof TypeError);
+    assert.ok(error.message.startsWith(`Invalid analytics configuration: ${expected}`), error.message);
+    assert.ok(!String(error).includes(canary));
+    return true;
+  });
 });
 
 test('preserves exact tool result and thrown value, collecting only metadata', async () => {
@@ -168,7 +181,8 @@ test('failed delivery retries the same immutable IDs and then succeeds', async (
   assert.equal(attempts[0][0], attempts[1][0]);
   assert.equal(attempts[0][0].eventId, attempts[1][0].eventId);
   assert.equal(Object.isFrozen(attempts[0]), true);
-  assert.deepEqual(analytics.getStats(), { queued: 0, queuedBytes: 0, sent: 1, dropped: 0, retries: 1, sinkErrors: 1 });
+  assert.deepEqual(analytics.getStats(), { queued: 0, queuedBytes: 0, sent: 1, dropped: 0, retries: 1, sinkErrors: 1,
+    unknownTools: 0, unknownClients: 0 });
   await analytics.close();
 });
 
@@ -295,4 +309,204 @@ test('close is idempotent, bounded, and stops accepting telemetry', async () => 
   await hanging.analytics.close({ timeoutMs: 15 });
   assert.equal(hanging.analytics.getStats().queued, 0);
   assert.equal(hanging.analytics.getStats().dropped, 1);
+});
+
+test('diagnostics report codes and counts only, asynchronously, and survive callback errors', async () => {
+  const seen = [];
+  let calls = 0;
+  const onDiagnostic = (diagnostic) => { calls += 1; seen.push(diagnostic); throw new Error(canary); };
+  const { analytics } = setup({ onDiagnostic, maxQueueEvents: 3, maxRetries: 0,
+    sink: async () => { throw new Error(canary); } });
+  let callsDuringHandler;
+  assert.equal(await analytics.observeTool(canary, () => { callsDuringHandler = calls; return 1; }, { clientApplication: canary }), 1);
+  assert.equal(callsDuringHandler, 0, 'callbacks run outside the tool path');
+  assert.equal(await analytics.observeTool('search', () => 2, { clientApplication: 'unknown' }), 2);
+  assert.equal(await analytics.observeTool('search', () => 3, () => { throw new Error(canary); }), 3);
+  analytics.recordMilestone('authorization', { subject: { issuer: canary, id: '' } });
+  await analytics.observeTool('search', () => 4);
+  await analytics.observeTool('search', () => 5);
+  await analytics.flush();
+  await analytics.close();
+  assert.equal(await analytics.observeTool('search', () => 6), 6);
+  await delay(1);
+  assert.deepEqual(seen.map(({ code, events }) => [code, events]), [
+    ['unknown_tool', 1], ['unknown_client', 1], ['invalid_context', 1], ['invalid_context', 1],
+    ['queue_full', 1], ['delivery_failed', 3], ['closed', 1],
+  ]);
+  assert.ok(seen.every(diagnostic => Object.isFrozen(diagnostic) && diagnostic.status === undefined));
+  assert.equal(JSON.stringify(seen).includes(canary), false);
+  const stats = analytics.getStats();
+  assert.equal(stats.unknownTools, 1);
+  assert.equal(stats.unknownClients, 1);
+  assert.equal(stats.dropped, 7);
+});
+
+test('events still queued when close ends are reported as closed', async () => {
+  const seen = [];
+  const { analytics } = setup({ onDiagnostic: diagnostic => seen.push(diagnostic), sinkTimeoutMs: 10,
+    sink: async () => new Promise(() => {}) });
+  await analytics.observeTool('search', () => true);
+  await analytics.observeTool('search', () => true);
+  await analytics.close({ timeoutMs: 15 });
+  await delay(1);
+  assert.deepEqual(seen, [{ code: 'closed', events: 2 }]);
+});
+
+test('without a callback, configuration-class codes warn once per instance and transient failures stay silent', async t => {
+  const warnings = [];
+  const listener = warning => { if (warning.name === 'McpAnalyticsWarning') warnings.push(warning); };
+  process.on('warning', listener);
+  t.after(() => process.off('warning', listener));
+  const noisy = setup({ maxRetries: 0, maxQueueEvents: 1, sink: async () => { throw new Error(canary); } });
+  await noisy.analytics.observeTool(canary, () => true);
+  await noisy.analytics.observeTool(canary, () => true);
+  await noisy.analytics.observeTool('search', () => true, () => { throw new Error(canary); });
+  await noisy.analytics.flush();
+  await noisy.analytics.close();
+  const silenced = setup({ onDiagnostic: () => {} });
+  await silenced.analytics.observeTool(canary, () => true);
+  await silenced.analytics.close();
+  await delay(5);
+  assert.deepEqual(warnings.map(warning => warning.code), ['MCP_ANALYTICS_UNKNOWN_TOOL', 'MCP_ANALYTICS_INVALID_CONTEXT']);
+  assert.ok(warnings.every(warning => !warning.message.includes(canary) && warning.message.includes('onDiagnostic')));
+});
+
+test('environment fallbacks: explicit options win and messages name the variable without its value', async t => {
+  const batches = [];
+  const sink = async events => { batches.push(...events); };
+  const env = { MCP_ANALYTICS_PROJECT_ID: 'env-project', MCP_ANALYTICS_SERVER_ID: 'env-server',
+    MCP_ANALYTICS_ENVIRONMENT: 'env-environment', MCP_ANALYTICS_IDENTITY_SECRET: secret, MCP_ANALYTICS_ENDPOINT: 'ignored with sink' };
+  const fromEnv = createAnalytics({ env, sink, tools: ['search'], flushIntervalMs: 0 });
+  await fromEnv.observeTool('search', () => true, { subject });
+  await fromEnv.close();
+  assert.deepEqual([batches[0].projectId, batches[0].serverId, batches[0].environment], ['env-project', 'env-server', 'env-environment']);
+  assert.equal(batches[0].subjectHash, hashSubject(secret, 'env-project', subject));
+  const explicit = createAnalytics({ env, sink, projectId: 'explicit', flushIntervalMs: 0 });
+  await explicit.observeTool('search', () => true);
+  await explicit.close();
+  assert.equal(batches[1].projectId, 'explicit');
+  for (const [settings, message] of [
+    [{ env: {} }, 'projectId is required (set the option or MCP_ANALYTICS_PROJECT_ID)'],
+    [{ env: { ...env, MCP_ANALYTICS_SERVER_ID: '' } }, 'serverId is required (set the option or MCP_ANALYTICS_SERVER_ID)'],
+    [{ env: { ...env, MCP_ANALYTICS_PROJECT_ID: `${canary}@` } }, 'MCP_ANALYTICS_PROJECT_ID must be 1-64 ASCII letters'],
+    [{ env: { ...env, MCP_ANALYTICS_IDENTITY_SECRET: canary.slice(0, 8) } }, 'MCP_ANALYTICS_IDENTITY_SECRET must contain at least 32 bytes'],
+    [{ env: 'invalid' }, 'env must be an object'],
+  ]) assert.throws(() => createAnalytics({ sink, ...settings }), error => {
+    assert.ok(error.message.startsWith(`Invalid analytics configuration: ${message}`), error.message);
+    assert.ok(!error.message.includes(canary));
+    return true;
+  });
+  // Without the env option, process.env supplies the fallbacks.
+  for (const [key, value] of Object.entries(env)) process.env[key] = value;
+  t.after(() => { for (const key of Object.keys(env)) delete process.env[key]; });
+  const processEnv = createAnalytics({ sink, flushIntervalMs: 0 });
+  await processEnv.observeTool('search', () => true);
+  await processEnv.close();
+  assert.equal(batches[2].projectId, 'env-project');
+});
+
+test('without an identity secret, hashes are omitted and identity_unavailable is reported', async () => {
+  const seen = [];
+  const { analytics, events } = setup({ identitySecret: undefined, env: {}, onDiagnostic: diagnostic => seen.push(diagnostic) });
+  await analytics.observeTool('search', () => true, { subject, operationId: canary, clientApplication: 'claude' });
+  await analytics.observeTool('search', () => true, { clientApplication: 'claude' });
+  analytics.recordMilestone('authorization', { subject });
+  await analytics.close();
+  await delay(1);
+  assert.equal(events().length, 3);
+  assert.ok(events().every(event => event.subjectHash === undefined && event.operationHash === undefined && event.identityKeyVersion === undefined));
+  assert.equal(events()[0].clientApplication, 'claude');
+  assert.deepEqual(seen, [{ code: 'identity_unavailable', events: 1 }, { code: 'identity_unavailable', events: 1 }]);
+  assert.equal(JSON.stringify(events()).includes(subject.id), false);
+});
+
+test('tools are optional; allowTools adds static aliases and rejects invalid names', async () => {
+  const seen = [];
+  const { analytics, events } = setup({ tools: undefined, onDiagnostic: diagnostic => seen.push(diagnostic) });
+  await analytics.observeTool('search', () => true);
+  analytics.allowTools(['search', 'search']);
+  await analytics.observeTool('search', () => true);
+  assert.throws(() => analytics.allowTools(['ok', `${canary}@`]), error =>
+    error.message === `Invalid analytics configuration: tool name 1 must be 1-64 ASCII letters, digits, underscores, dots, or hyphens, starting with a letter, digit, or underscore`);
+  assert.throws(() => analytics.allowTools(Array.from({ length: 1000 }, (_, index) => `tool_${index}`)), /at most 1000/);
+  await analytics.close();
+  await delay(1);
+  assert.deepEqual(events().map(event => event.toolName), ['__unknown_tool__', 'search']);
+  assert.deepEqual(seen, [{ code: 'unknown_tool', events: 1 }]);
+});
+
+test('async context resolves concurrently with the handler and never delays the result', async () => {
+  const seen = [];
+  let clock = Date.parse('2026-11-29T00:00:00.000Z');
+  const { analytics, events } = setup({ onDiagnostic: diagnostic => seen.push(diagnostic), now: () => new Date(clock) });
+  let release;
+  const order = [];
+  const result = await analytics.observeTool('search', () => { order.push('handler'); clock += 60_000; return 'done'; },
+    () => { order.push('resolver'); return new Promise(resolve => { release = resolve; }); });
+  assert.equal(result, 'done', 'the result is returned while context is still resolving');
+  assert.deepEqual(order, ['resolver', 'handler']);
+  await analytics.flush();
+  assert.equal(events().length, 0);
+  release({ subject, clientApplication: 'claude' });
+  await delay(1);
+  await analytics.flush();
+  assert.equal(events().length, 1);
+  assert.equal(events()[0].subjectHash, hashSubject(secret, 'demo', subject));
+  assert.equal(events()[0].occurredAt, '2026-11-29T00:00:00.000Z', 'time is captured when the call starts');
+  await assert.rejects(analytics.observeTool('search', () => { throw new Error(canary); }, async () => ({ subject })), { message: canary });
+  assert.equal(await analytics.observeTool('search', () => 'kept', async () => { throw new Error(canary); }), 'kept');
+  assert.equal(await analytics.observeTool('search', () => 'never', () => new Promise(() => {})), 'never');
+  analytics.recordMilestone('authorization', async () => ({ subject }));
+  await delay(1);
+  await analytics.close();
+  await delay(1);
+  assert.deepEqual(events().map(event => event.outcome ?? event.kind), ['ok', 'exception', 'authorization']);
+  assert.deepEqual(seen, [{ code: 'invalid_context', events: 1 }]);
+});
+
+test('context is read when the call starts, not after the handler changes it', async () => {
+  const { analytics, events } = setup();
+  const context = { subject: { ...subject }, clientApplication: 'claude' };
+  await analytics.observeTool('search', () => { context.clientApplication = 'chatgpt'; context.subject.id = canary; return true; }, context);
+  await analytics.close();
+  assert.equal(events()[0].clientApplication, 'claude');
+  assert.equal(events()[0].subjectHash, hashSubject(secret, 'demo', subject));
+});
+
+test('client labels match configured clients ignoring case and through aliases', async () => {
+  const seen = [];
+  const { analytics, events } = setup({ clientAliases: { 'Claude Desktop': 'claude', 'chatgpt-WEB': 'chatgpt' },
+    onDiagnostic: diagnostic => seen.push(diagnostic) });
+  for (const label of ['CLAUDE', 'claude desktop', 'ChatGPT-web', 'UNKNOWN', canary, 'x'.repeat(300)]) {
+    await analytics.observeTool('search', () => true, { clientApplication: label });
+  }
+  await analytics.close();
+  await delay(1);
+  assert.deepEqual(events().map(event => event.clientApplication), ['claude', 'claude', 'chatgpt', 'unknown', 'unknown', 'unknown']);
+  assert.deepEqual(seen, [{ code: 'unknown_client', events: 1 }, { code: 'unknown_client', events: 1 }]);
+  assert.equal(analytics.getStats().unknownClients, 2);
+  for (const [overrides, message] of [
+    [{ clients: ['claude', 'Claude'] }, 'clients[1] duplicates another client when compared ignoring case'],
+    [{ clientAliases: { [canary]: 'cursor' } }, 'clientAliases entry 0 must map to a configured client'],
+    [{ clientAliases: { CLAUDE: 'chatgpt' } }, 'clientAliases entry 0 conflicts with another client or alias'],
+    [{ clientAliases: ['claude'] }, 'clientAliases must be an object'],
+  ]) assert.throws(() => setup(overrides), error => {
+    assert.ok(error.message.startsWith(`Invalid analytics configuration: ${message}`), error.message);
+    assert.ok(!error.message.includes(canary));
+    return true;
+  });
+});
+
+test('a flush sends events queued before it; arrivals during a write wait for the next flush', async () => {
+  const sizes = [];
+  const { analytics } = setup({ sink: async events => { sizes.push(events.length); await delay(5); } });
+  for (let index = 0; index < 150; index++) await analytics.observeTool('search', () => true);
+  const flushing = analytics.flush();
+  for (let index = 0; index < 3; index++) await analytics.observeTool('search', () => true);
+  await flushing;
+  assert.deepEqual(sizes, [100, 50], 'no stream of tiny batches under continuous load');
+  assert.equal(analytics.getStats().queued, 3);
+  await analytics.flush();
+  assert.deepEqual(sizes, [100, 50, 3]);
+  await analytics.close();
 });

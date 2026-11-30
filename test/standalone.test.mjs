@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { verifyStandalone } from '../examples/demo/dist/verify.js';
-import { serveDemo, exerciseFetch } from '../examples/demo/dist/server.js';
+import { createDemo, serveDemo, exerciseFetch } from '../examples/demo/dist/server.js';
 import { dashboard, demoDashboard } from '../grafana/build-dashboard.mjs';
 
 test('synthetic MCP → public SDK → OTLP receiver → PostgreSQL → all dashboard queries', { timeout: 60_000 }, async () => {
@@ -63,5 +63,26 @@ test('localhost MCP transport works and rejects cross-origin requests', async (t
     assert.ok(!JSON.stringify(received).includes('SENSITIVE_CANARY_NOT_ANALYTICS'));
     const denied = await fetch(`${url}/health`, { headers: { Origin: 'https://unrelated.example' } });
     assert.equal(denied.status, 403);
+  } finally { await demo.close(); }
+});
+
+test('the MCP adapter reads the client from the real 2026-07-28 request envelope', async () => {
+  const received = [];
+  const demo = createDemo(async events => { received.push(...events); });
+  try {
+    const response = await demo.handler.fetch(new Request('http://localhost/mcp', {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'search_documents' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'search_documents', arguments: { query: 'SENSITIVE_CANARY_NOT_ANALYTICS' },
+        _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {},
+          'io.modelcontextprotocol/clientInfo': { name: 'ChatGPT', version: '1.0.0' } } } }),
+    }));
+    assert.equal(response.status, 200);
+    await demo.analytics.flush();
+    assert.equal(received.length, 1);
+    assert.equal(received[0].toolName, 'search_documents');
+    assert.equal(received[0].clientApplication, 'chatgpt', 'the self-reported name maps to the configured alias ignoring case');
+    assert.ok(received[0].subjectHash);
   } finally { await demo.close(); }
 });

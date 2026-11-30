@@ -26,6 +26,7 @@ const sdkConsumer = `
 import assert from 'node:assert/strict';
 import { createAnalytics, type AnalyticsConfig } from '@mcp-analytics/sdk';
 import { decodeOtlpJson } from '@mcp-analytics/sdk/otlp';
+import { observeTools } from '@mcp-analytics/sdk/mcp';
 
 const bodies: string[] = [];
 const originalFetch = globalThis.fetch;
@@ -39,14 +40,22 @@ globalThis.fetch = async (input, init) => {
 const config: AnalyticsConfig = {
   projectId: 'consumer', serverId: 'public-mcp', environment: 'test',
   identitySecret: 'consumer-held-secret-at-least-32-bytes',
-  tools: ['search'], clients: ['claude'], flushIntervalMs: 0,
-  endpoint: 'http://receiver.example/v1/logs', writeKey: 'consumer-test-write-key',
+  clients: ['claude'], flushIntervalMs: 0, env: {},
+  // A base URL receives the standard /v1/logs path.
+  endpoint: 'http://receiver.example', writeKey: 'consumer-test-write-key',
 };
 const analytics = createAnalytics(config);
 try {
   const result = { content: [{ type: 'text', text: 'PRIVATE_CONSUMER_RESULT' }] };
-  assert.equal(await analytics.observeTool('search', () => result, {
-    subject: { issuer: 'test-auth', id: 'PRIVATE_CONSUMER_ID' }, clientApplication: 'claude',
+  // A structural stand-in for McpServer: the adapter has no MCP SDK dependency.
+  const callbacks = new Map<string, (ctx: unknown) => unknown>();
+  const server = { registerTool(name: string, _config: { description: string }, callback: (ctx: unknown) => unknown) {
+    callbacks.set(name, callback); return name;
+  } };
+  const register = observeTools(server, analytics, { subject: () => ({ issuer: 'test-auth', id: 'PRIVATE_CONSUMER_ID' }) });
+  assert.equal(register('search', { description: 'Consumer search' }, () => result), 'search');
+  assert.equal(await callbacks.get('search')!({
+    mcpReq: { envelope: { 'io.modelcontextprotocol/clientInfo': { name: 'Claude', version: '1' } } },
   }), result);
   await analytics.close();
   assert.equal(analytics.getStats().sent, 1);
