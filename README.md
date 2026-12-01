@@ -64,6 +64,10 @@ then prints the two lines your MCP server needs and the Grafana login. Rerunning
 either command is safe. Put an HTTPS reverse proxy in front before other hosts
 send events. See the [backend guide](packages/receiver/README.md).
 
+The receiver and PostgreSQL need about 256 MB of free RAM together (they idle
+near 50 MB); the bundled Grafana adds about 300 MB. Each event takes about
+0.5 KB of disk. See [resources](packages/receiver/README.md#resources).
+
 Already run PostgreSQL and Grafana? Skip `init`: apply the schema with
 `mcp-analytics-admin migrate`, point the receiver at your database with
 `MCP_ANALYTICS_DATABASE_URL`, and import the page into your Grafana. See the

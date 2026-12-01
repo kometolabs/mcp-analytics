@@ -49,6 +49,23 @@ docker compose run --rm migrate mcp-analytics-admin configure \
   --project my-analytics --server default --environment production --value-tool create_report
 ```
 
+### Resources
+
+Measured with the demo and the [performance baseline](../../docs/performance-baseline.md)
+(100,000 events, all query budgets met):
+
+| Service | Idle RAM | Under load |
+|---|---|---|
+| Receiver | about 25 MiB | 61 MiB peak, run under a 256 MiB limit |
+| PostgreSQL | about 30 MiB | 117-213 MiB while ingesting, up to 588 MiB while ingesting and querying together, run under a 1 GiB limit |
+| Grafana (optional if you use your own) | about 280 MiB | not measured |
+
+The PostgreSQL figures are container memory, which counts file cache that the
+system reclaims under pressure: spare RAM makes dashboard queries faster but
+is not required. Plan for about 256 MB of free RAM for the receiver and
+PostgreSQL, and 512 MB to 1 GB with the bundled Grafana. Disk: about 47 MiB of table and indexes per 100,000 events (about
+0.5 KB per event); `mcp-analytics-admin retention` deletes old events.
+
 ### Container image
 
 `ghcr.io/kometolabs/mcp-analytics-receiver` installs the packed SDK and receiver
