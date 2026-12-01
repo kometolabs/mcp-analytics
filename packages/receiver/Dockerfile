@@ -35,12 +35,14 @@ CMD ["node", "examples/demo/dist/cli.js", "serve"]
 # The receiver as the npm package ships it, with exactly the dependency
 # versions the workspace was tested with; nothing is resolved at image build
 # time. Both bins are on PATH: mcp-analytics-receiver (the default command)
-# and mcp-analytics-admin.
+# and mcp-analytics-admin. npm is removed: nothing runs it at runtime, and its
+# bundled dependencies would otherwise ship (and carry advisories) in the image.
 FROM ${NODE_IMAGE} AS receiver
 WORKDIR /app
 COPY --from=build /deploy /app
 RUN ln -s /app/dist/cli.js /usr/local/bin/mcp-analytics-receiver \
-  && ln -s /app/dist/admin.js /usr/local/bin/mcp-analytics-admin
+  && ln -s /app/dist/admin.js /usr/local/bin/mcp-analytics-admin \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production MCP_ANALYTICS_HOST=0.0.0.0 MCP_ANALYTICS_PORT=4318 PATH=/app/node_modules/.bin:$PATH
 USER node
 EXPOSE 4318
