@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.1
+
+**`@kometolabs/mcp-analytics`**
+
+- `doctor`: a rejected project reads "the receiver does not accept project
+  `<id>`", and a failed run ends with the failing codes and the full URL of the
+  troubleshooting guide instead of a repository path.
+
+**`@kometolabs/mcp-analytics-receiver`**
+
+- No changes. Released with the SDK because `init` uses the receiver version as
+  the image tag.
+
+The first release published through npm trusted publishing.
+
 ## 0.1.0
 
 First public release.

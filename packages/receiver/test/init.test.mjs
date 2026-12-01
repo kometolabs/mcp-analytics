@@ -21,7 +21,9 @@ test('init writes the templates and a private .env, and prints the application s
   const env = await readFile(path.join(directory, '.env'), 'utf8');
   assert.equal((await stat(path.join(directory, '.env'))).mode & 0o777, 0o600);
   assert.match(env, /^MCP_ANALYTICS_PROJECT_ID=my-analytics$/m, 'the directory name becomes a slug');
-  assert.match(env, /^MCP_ANALYTICS_IMAGE=ghcr\.io\/kometolabs\/mcp-analytics-receiver:0\.1\.0$/m);
+  // The default image tag is the receiver's own version.
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(env.split('\n').includes(`MCP_ANALYTICS_IMAGE=ghcr.io/kometolabs/mcp-analytics-receiver:${version}`));
   const writeKey = /^MCP_ANALYTICS_WRITE_KEY=(.+)$/m.exec(env)[1];
   assert.equal(result.application.url, `http://${writeKey}@localhost:4319/my-analytics`);
   assert.equal(result.application.identitySecret, /^MCP_ANALYTICS_IDENTITY_SECRET=(.+)$/m.exec(env)[1]);

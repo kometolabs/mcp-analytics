@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = await mkdtemp(path.join(tmpdir(), 'mcp-analytics-packages-'));
 const compiler = path.join(root, 'node_modules/typescript/bin/tsc');
+// `init` defaults to the image tag equal to the receiver version.
+const receiverVersion = JSON.parse(await readFile(path.join(root, 'packages/receiver/package.json'), 'utf8')).version;
 
 function run(command, args, cwd) {
   try {
@@ -135,7 +137,7 @@ for (const file of ['compose.yaml', '.env', 'grafana/bootstrap-viewer.mjs', 'gra
   'grafana/provisioning/dashboards/overview.yaml', 'grafana/provisioning/datasources/postgres.yaml']) {
   assert.ok((await stat(path.join(target, file))).size > 0, file);
 }
-assert.ok((await readFile(path.join(target, '.env'), 'utf8')).split('\\n').includes('MCP_ANALYTICS_IMAGE=ghcr.io/kometolabs/mcp-analytics-receiver:0.1.0'));
+assert.ok((await readFile(path.join(target, '.env'), 'utf8')).split('\\n').includes('MCP_ANALYTICS_IMAGE=ghcr.io/kometolabs/mcp-analytics-receiver:${receiverVersion}'));
 `;
 
 // The receiver's third-party dependencies, packed from the local store so the
