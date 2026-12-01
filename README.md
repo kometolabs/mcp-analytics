@@ -1,8 +1,10 @@
-# MCP analytics
+# MCP Analytics
 
-Self-hosted usage analytics for MCP servers: one line of code in your server,
-one Grafana page on a backend you run, and no tool arguments, results, or raw
-identities ever leave your server.
+MCP server analytics on PostgreSQL and Grafana you run: bring your own, or
+start both with one command. One line of code in your server, no third-party
+cloud, and no tool arguments, results, or raw identities ever leave your server.
+
+By [Kometo Labs](https://kometo.co).
 
 ![The analytics page: active users, tool calls, success rate, p95 duration, activity, tools, clients, seven-day activation, and week-two return](docs/dashboard.png)
 
@@ -62,6 +64,13 @@ then prints the two lines your MCP server needs and the Grafana login. Rerunning
 either command is safe. Put an HTTPS reverse proxy in front before other hosts
 send events. See the [backend guide](packages/receiver/README.md).
 
+Already run PostgreSQL and Grafana? Skip `init`: apply the schema with
+`mcp-analytics-admin migrate`, point the receiver at your database with
+`MCP_ANALYTICS_DATABASE_URL`, and import the page into your Grafana. See the
+[admin CLI](packages/receiver/README.md#admin-cli),
+[receiver configuration](packages/receiver/README.md#receiver-configuration),
+and [existing Grafana installations](grafana/README.md#existing-grafana-installations).
+
 To look around first, the repository runs the whole stack with synthetic data
 and a demo MCP server in one command, without a `.env` or a local build:
 
@@ -92,7 +101,9 @@ Unlike hosted MCP analytics services, this project:
 - **records client families, not raw names:** `claude-ai` becomes `claude`;
   unknown names become `unknown`;
 - **runs on your infrastructure:** PostgreSQL and Grafana you operate, with no
-  third-party service in the path.
+  third-party service in the path;
+- **adds no separate analytics app:** the page is a Grafana dashboard, so it
+  can live in the Grafana you already use.
 
 What the numbers mean, and where they stop, is spelled out in
 [metrics and operations](docs/metrics.md).
@@ -105,9 +116,6 @@ What the numbers mean, and where they stop, is spelled out in
 - [Metrics and operations](docs/metrics.md): metric definitions, retention, deletion, backups
 - [Grafana setup](grafana/README.md) for an existing Grafana, and the [optional Collector](otel/README.md)
 - [Development and verification](docs/development.md): tests, deployment checks, dashboard reconciliation, performance
-
-Status: alpha. The packages are not on npm yet; build them from this
-repository in the meantime ([development guide](docs/development.md)).
 
 ## License
 

@@ -1,9 +1,10 @@
 {
   "name": "@kometolabs/mcp-analytics",
   "version": "0.1.0",
-  "description": "Self-hosted, metadata-only usage analytics for MCP servers: one observe() call, OTLP delivery, no content collected",
+  "description": "Metadata-only usage analytics for MCP servers, stored in your PostgreSQL and shown in your Grafana: one observe() call, no content collected",
+  "author": "Kometo Labs (https://kometo.co)",
   "license": "Apache-2.0",
-  "keywords": ["mcp", "model-context-protocol", "analytics", "telemetry", "opentelemetry", "otlp", "privacy", "self-hosted"],
+  "keywords": ["mcp", "model-context-protocol", "analytics", "telemetry", "opentelemetry", "otlp", "privacy", "self-hosted", "grafana", "postgresql"],
   "homepage": "https://github.com/kometolabs/mcp-analytics#readme",
   "bugs": "https://github.com/kometolabs/mcp-analytics/issues",
   "repository": { "type": "git", "url": "git+https://github.com/kometolabs/mcp-analytics.git", "directory": "packages/sdk" },

@@ -1,5 +1,7 @@
 # MCP Analytics SDK
 
+By [Kometo Labs](https://kometo.co). Part of [MCP Analytics](https://github.com/kometolabs/mcp-analytics#readme).
+
 A small Node.js/TypeScript SDK for metadata-only MCP analytics. It has no runtime dependencies and sends OTLP/HTTP logs to your self-hosted analytics receiver. One connection string configures it; the application needs no database driver or database credentials. It does not proxy MCP traffic, change tool schemas, or collect arguments, results, prompts, raw identities, credentials, or error messages.
 
 ## MCP servers
@@ -115,8 +117,6 @@ Invalid configuration makes `createAnalytics` throw `Invalid analytics configura
 | `zed`, `cline`, `goose` | their own names |
 
 The reported names come from observed traffic collected by the community MCP client registry. They are self-reported and unverified, and clients can change them. Everything else is recorded as `unknown` with an `unknown_client` diagnostic, so arbitrary names never enter telemetry. An explicit `clients` list replaces the defaults but keeps the reported names of any built-in family it lists; `clientAliases` maps further names (keys matched ignoring case) to configured clients and may override a built-in name. An alias that names an unconfigured client, or conflicts with another explicit entry, is a configuration error. Labels longer than 256 characters become `unknown`. An explicit `unknown` raises no diagnostic. `MCP_ANALYTICS_DEBUG=1` shows the label each call received.
-
-For this local alpha, build and pack the SDK with `pnpm --filter @kometolabs/mcp-analytics pack --pack-destination ./artifacts`, then install the resulting `.tgz` in your application. The package has not been published to npm. `pnpm test:packages` verifies clean runtime and TypeScript consumers using the actual SDK tarball.
 
 `observeTool` preserves the handler's returned value or thrown value. It records `isError: true` as a tool error, and `resultType: 'input_required'` as an intermediate outcome. It sees the chosen execution boundary only; it cannot infer client timeouts, full conversations, OAuth grants, or business completion from a successful tool call.
 

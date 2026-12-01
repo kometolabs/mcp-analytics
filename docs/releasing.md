@@ -65,5 +65,3 @@ the floating image tags; a normal tag updates `latest` on npm, and `latest` plus
   `npm audit signatures` verifies it.
 - `npx @kometolabs/mcp-analytics-receiver@<version> init /tmp/try && cd /tmp/try && docker compose up -d`
   pulls the new image (the end-to-end path `pnpm test:init` checks locally).
-- Remove the "not on npm yet" notes from the README, the SDK README, and
-  `docs/development.md`.

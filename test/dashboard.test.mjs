@@ -68,17 +68,17 @@ test('dashboard heading names a selection and omits a dimension only when all of
     await db.exec(`INSERT INTO mcp_analytics.events (schema_version, event_id, project_id, server_id, environment, occurred_at, kind)
       VALUES (1, gen_random_uuid(), 'alpha', 'only-mcp', 'prod', now(), 'authorization')`);
     // A single dataset is always named, whether it was picked or reached through All.
-    assert.equal(await heading({ project: ['alpha'], server: ['only-mcp'] }), 'MCP analytics · alpha · only-mcp');
+    assert.equal(await heading({ project: ['alpha'], server: ['only-mcp'] }), 'MCP Analytics · alpha · only-mcp');
     await db.exec(`INSERT INTO mcp_analytics.events (schema_version, event_id, project_id, server_id, environment, occurred_at, kind)
       SELECT 1, gen_random_uuid(), project_id, server_id, 'prod', now(), 'authorization'
       FROM (VALUES ('alpha', 'second-mcp'), ('beta', 'only-mcp'), ('gamma', 'third-mcp')) datasets (project_id, server_id)`);
     const every = { project: ['alpha', 'beta', 'gamma'], server: ['only-mcp', 'second-mcp', 'third-mcp'] };
-    assert.equal(await heading(every), 'MCP analytics');
-    assert.equal(await heading({ ...every, project: ['alpha', 'gamma'] }), 'MCP analytics · alpha + gamma');
+    assert.equal(await heading(every), 'MCP Analytics');
+    assert.equal(await heading({ ...every, project: ['alpha', 'gamma'] }), 'MCP Analytics · alpha + gamma');
     // Servers are counted within the selected projects.
-    assert.equal(await heading({ project: ['alpha'], server: ['only-mcp', 'second-mcp'] }), 'MCP analytics · alpha');
-    assert.equal(await heading({ project: ['alpha'], server: ['second-mcp'] }), 'MCP analytics · alpha · second-mcp');
-    assert.equal(await heading({ project: ['beta'], server: ['only-mcp'] }), 'MCP analytics · beta · only-mcp');
-    assert.equal(await heading({ ...every, server: ['only-mcp'] }), 'MCP analytics · only-mcp');
+    assert.equal(await heading({ project: ['alpha'], server: ['only-mcp', 'second-mcp'] }), 'MCP Analytics · alpha');
+    assert.equal(await heading({ project: ['alpha'], server: ['second-mcp'] }), 'MCP Analytics · alpha · second-mcp');
+    assert.equal(await heading({ project: ['beta'], server: ['only-mcp'] }), 'MCP Analytics · beta · only-mcp');
+    assert.equal(await heading({ ...every, server: ['only-mcp'] }), 'MCP Analytics · only-mcp');
   } finally { await db.exec('ROLLBACK'); }
 });

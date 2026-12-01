@@ -44,13 +44,13 @@ export async function verifyDashboardBrowser({ url, session, username, password 
       'wait --text "Welcome to Grafana"',
       `find role textbox fill ${JSON.stringify(username)} --name "Email or username"`,
       `find role textbox fill ${JSON.stringify(password)} --name "Password"`,
-      'find role button click --name "Log in"', 'wait --text "MCP analytics"', `open ${page(FROM, TO)}`);
+      'find role button click --name "Log in"', 'wait --text "MCP Analytics"', `open ${page(FROM, TO)}`);
     waitState({ 'Tool calls': '22', 'Active users': '7', 'Success rate': '70.0%',
       'p95 server duration': '211ms', 'Week-two return': '75.0%', 'Activation window still open': '1' },
     [['Tools', '195ms'], ['Coverage & cohort denominators', '90.9%86.4%07141create_report(tool)'],
       ['7-day activation', 'Eligibleusers7Firsttoolattempt6Successfulvalueaction4']]);
     // The demo header interpolates the selected project and server.
-    run('wait', '--text', 'MCP analytics · reconciliation · fixture-mcp · Synthetic demo');
+    run('wait', '--text', 'MCP Analytics · reconciliation · fixture-mcp · Synthetic demo');
     stat('Active users', '7'); stat('Tool calls', '22'); stat('Success rate', '70.0%');
     stat('p95 server duration', '211ms'); stat('Week-two return', '75.0%');
     stat('Activation window still open', '1');

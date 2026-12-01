@@ -81,13 +81,13 @@ const scopePart = (column, variable, within) => `(SELECT CASE
     THEN string_agg(${column}, ' + ' ORDER BY ${column}) FILTER (WHERE ${column} IN (\${${variable}:sqlstring})) END
   FROM (SELECT DISTINCT ${column} FROM datasets${within ? ` WHERE ${within}` : ''}) choices)`;
 const headingQuery = `WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)
-SELECT concat_ws(' · ', 'MCP analytics',
+SELECT concat_ws(' · ', 'MCP Analytics',
   ${scopePart('project_id', 'project')},
   ${scopePart('server_id', 'server', 'project_id IN (${project:sqlstring})')}) AS heading`;
 const heading = {
   name: 'heading', label: 'Heading', type: 'query', datasource, query: headingQuery, definition: headingQuery,
   refresh: 1, sort: 0, hide: 2, multi: false, includeAll: false, skipUrlSync: true,
-  options: [], current: { text: 'MCP analytics', value: 'MCP analytics' },
+  options: [], current: { text: 'MCP Analytics', value: 'MCP Analytics' },
 };
 const HEADER = '## ${heading}';
 const header = panel('text', '', { x: 0, y: 0, w: 24, h: 2 }, undefined,
@@ -200,7 +200,7 @@ const cohortVariable = {
 const DEMO_LABEL = 'Synthetic demo';
 
 export const dashboard = {
-  id: null, uid: 'mcp-analytics-overview', title: 'MCP analytics',
+  id: null, uid: 'mcp-analytics-overview', title: 'MCP Analytics',
   description: 'A single-page, metadata-only MCP analytics overview.',
   tags: ['mcp-analytics'], editable: false,
   graphTooltip: 1, schemaVersion: 40, version: 1,

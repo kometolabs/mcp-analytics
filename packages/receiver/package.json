@@ -2,6 +2,7 @@
   "name": "@kometolabs/mcp-analytics-receiver",
   "version": "0.1.0",
   "description": "Self-hosted MCP analytics backend: OTLP HTTP receiver, PostgreSQL storage and schema, admin CLI, and deployment setup",
+  "author": "Kometo Labs (https://kometo.co)",
   "license": "Apache-2.0",
   "keywords": ["mcp", "model-context-protocol", "analytics", "otlp", "receiver", "postgresql", "grafana", "self-hosted"],
   "homepage": "https://github.com/kometolabs/mcp-analytics#readme",

@@ -1,4 +1,6 @@
-# MCP analytics backend
+# MCP Analytics backend
+
+By [Kometo Labs](https://kometo.co). Part of [MCP Analytics](https://github.com/kometolabs/mcp-analytics#readme).
 
 The self-hosted side of [`@kometolabs/mcp-analytics`](../sdk/README.md): an
 OTLP/HTTP receiver, PostgreSQL storage and schema, the `mcp-analytics-admin`
@@ -91,7 +93,7 @@ and the event count; errors it throws are ignored.
 - `GET /health`: a bounded database health check in the CLI. It does not expose
   connection details or require the write key.
 
-The receiver implements the kit's documented analytics profile, rather than
+The receiver implements MCP Analytics' documented analytics profile, rather than
 arbitrary application logs or trace/metric ingestion. It discards resource/scope
 metadata and validates decoded events with the SDK's canonical schema. Unknown
 record attributes and payload bodies are rejected. It never logs request bodies,

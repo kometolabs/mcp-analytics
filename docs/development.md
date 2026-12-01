@@ -120,9 +120,10 @@ validation history, and the deferred production integration.
 See [releasing](releasing.md): CI runs on every push and pull request, and a
 `v*` tag publishes both npm packages with provenance and the multi-arch image.
 
-## Before npm publication
+## Local package tarballs
 
-Build and pack the packages, then install the tarballs:
+To try unpublished changes in another project, build and pack the packages,
+then install the tarballs:
 
 ```sh
 pnpm build

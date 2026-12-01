@@ -1,10 +1,10 @@
-# One-page Grafana overview
+# MCP Analytics Grafana page
 
 There is one dashboard in two variants, both generated from
 `build-dashboard.mjs` (`node grafana/build-dashboard.mjs`):
 
 - `dashboards/overview.json`: the generic page for existing Grafana
-  installations, headed `MCP analytics · <project> · <server>`.
+  installations, headed `MCP Analytics · <project> · <server>`.
 - `demo/overview.json`: the same UID, panels, and SQL with a "Synthetic demo"
   label, description, and tag. The Compose demo mounts this variant.
 
@@ -139,7 +139,7 @@ The page requires no additional plugin.
 
 The provisioned dashboard is read-only. To customize it, keep a separately named
 copy or edit the source and regenerate it. File provisioning overwrites its managed
-definition on updates. The kit does not require Grafana Cloud or a paid Marketplace subscription.
+definition on updates. MCP Analytics does not require Grafana Cloud or a paid Marketplace subscription.
 
 ## References
 

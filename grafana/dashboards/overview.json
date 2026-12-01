@@ -1,7 +1,7 @@
 {
   "id": null,
   "uid": "mcp-analytics-overview",
-  "title": "MCP analytics",
+  "title": "MCP Analytics",
   "description": "A single-page, metadata-only MCP analytics overview.",
   "tags": [
     "mcp-analytics"
@@ -184,8 +184,8 @@
           "type": "grafana-postgresql-datasource",
           "uid": "mcp-analytics-postgres"
         },
-        "query": "WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)\nSELECT concat_ws(' · ', 'MCP analytics',\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE project_id IN (${project:sqlstring})) < COUNT(*)\n    THEN string_agg(project_id, ' + ' ORDER BY project_id) FILTER (WHERE project_id IN (${project:sqlstring})) END\n  FROM (SELECT DISTINCT project_id FROM datasets) choices),\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE server_id IN (${server:sqlstring})) < COUNT(*)\n    THEN string_agg(server_id, ' + ' ORDER BY server_id) FILTER (WHERE server_id IN (${server:sqlstring})) END\n  FROM (SELECT DISTINCT server_id FROM datasets WHERE project_id IN (${project:sqlstring})) choices)) AS heading",
-        "definition": "WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)\nSELECT concat_ws(' · ', 'MCP analytics',\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE project_id IN (${project:sqlstring})) < COUNT(*)\n    THEN string_agg(project_id, ' + ' ORDER BY project_id) FILTER (WHERE project_id IN (${project:sqlstring})) END\n  FROM (SELECT DISTINCT project_id FROM datasets) choices),\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE server_id IN (${server:sqlstring})) < COUNT(*)\n    THEN string_agg(server_id, ' + ' ORDER BY server_id) FILTER (WHERE server_id IN (${server:sqlstring})) END\n  FROM (SELECT DISTINCT server_id FROM datasets WHERE project_id IN (${project:sqlstring})) choices)) AS heading",
+        "query": "WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)\nSELECT concat_ws(' · ', 'MCP Analytics',\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE project_id IN (${project:sqlstring})) < COUNT(*)\n    THEN string_agg(project_id, ' + ' ORDER BY project_id) FILTER (WHERE project_id IN (${project:sqlstring})) END\n  FROM (SELECT DISTINCT project_id FROM datasets) choices),\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE server_id IN (${server:sqlstring})) < COUNT(*)\n    THEN string_agg(server_id, ' + ' ORDER BY server_id) FILTER (WHERE server_id IN (${server:sqlstring})) END\n  FROM (SELECT DISTINCT server_id FROM datasets WHERE project_id IN (${project:sqlstring})) choices)) AS heading",
+        "definition": "WITH datasets AS (SELECT DISTINCT project_id, server_id FROM mcp_analytics.grafana_events)\nSELECT concat_ws(' · ', 'MCP Analytics',\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE project_id IN (${project:sqlstring})) < COUNT(*)\n    THEN string_agg(project_id, ' + ' ORDER BY project_id) FILTER (WHERE project_id IN (${project:sqlstring})) END\n  FROM (SELECT DISTINCT project_id FROM datasets) choices),\n  (SELECT CASE\n    WHEN COUNT(*) = 1 OR COUNT(*) FILTER (WHERE server_id IN (${server:sqlstring})) < COUNT(*)\n    THEN string_agg(server_id, ' + ' ORDER BY server_id) FILTER (WHERE server_id IN (${server:sqlstring})) END\n  FROM (SELECT DISTINCT server_id FROM datasets WHERE project_id IN (${project:sqlstring})) choices)) AS heading",
         "refresh": 1,
         "sort": 0,
         "hide": 2,
@@ -194,8 +194,8 @@
         "skipUrlSync": true,
         "options": [],
         "current": {
-          "text": "MCP analytics",
-          "value": "MCP analytics"
+          "text": "MCP Analytics",
+          "value": "MCP Analytics"
         }
       }
     ]
