@@ -112,9 +112,6 @@ exposing it. See [Collector setup](../otel/README.md).
 - The page's appearance was checked in a browser against the demo.
 - The HTTP tests skip explicitly where localhost listeners are not allowed.
 
-The [implementation plan](mcp-analytics-standalone-plan.md) records the scope,
-validation history, and the deferred production integration.
-
 ## Releasing
 
 See [releasing](releasing.md): CI runs on every push and pull request, and a
