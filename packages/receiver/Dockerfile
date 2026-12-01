@@ -3,7 +3,11 @@
 # Targets: `receiver` (default; the published image) and `demo` (the synthetic
 # demo's seed and MCP server, used by the repository's Compose demo profile).
 
-FROM node:26.13.1-alpine3.24 AS build
+# Node, pinned by digest so a re-pushed tag cannot change what gets built.
+# Bump the tag and digest together (docker buildx imagetools inspect <tag>).
+ARG NODE_IMAGE=node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+
+FROM ${NODE_IMAGE} AS build
 WORKDIR /src
 # pnpm's official Alpine build, pinned by digest (the Node image ships no
 # corepack). Keep the tag equal to packageManager in package.json.
@@ -32,7 +36,7 @@ CMD ["node", "examples/demo/dist/cli.js", "serve"]
 # versions the workspace was tested with; nothing is resolved at image build
 # time. Both bins are on PATH: mcp-analytics-receiver (the default command)
 # and mcp-analytics-admin.
-FROM node:26.13.1-alpine3.24 AS receiver
+FROM ${NODE_IMAGE} AS receiver
 WORKDIR /app
 COPY --from=build /deploy /app
 RUN ln -s /app/dist/cli.js /usr/local/bin/mcp-analytics-receiver \

@@ -1,10 +1,11 @@
 name: Release
 
-# Push a tag like v0.1.0 after bumping both package versions and CHANGELOG.md.
-# See docs/releasing.md for the one-time npm and GHCR setup.
+# Nothing publishes on its own. After bumping both package versions and
+# CHANGELOG.md, push a tag like v0.1.0, run this workflow from the Actions tab
+# on that tag, and approve the `release` environment. See docs/releasing.md for
+# the one-time npm, GHCR, environment, and tag-ruleset setup.
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +25,13 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false # never use caches in release builds
+      # A manual run can target any ref; only a tag may release.
+      - name: Require a release tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "Run this workflow on a v* tag, not on a branch." >&2
+            exit 1
+          fi
       - run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -66,10 +74,13 @@ jobs:
             npm publish "$RUNNER_TEMP/packed/kometolabs-$name-$version.tgz" --access public --provenance --tag "$tag"
           done
 
+  # Same approval gate as npm: one approval of the `release` environment
+  # releases both.
   image:
     runs-on: ubuntu-latest
     needs: verify
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: read
       packages: write
@@ -87,9 +98,13 @@ jobs:
         with:
           # `init` defaults to this name with the package version as the tag.
           images: ghcr.io/kometolabs/mcp-analytics-receiver
+          # semver tags read the tag name explicitly, because a manual run is
+          # not a tag push; `latest` skips prereleases.
+          flavor: latest=false
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.ref_name }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

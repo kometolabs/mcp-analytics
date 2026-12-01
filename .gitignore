@@ -8,3 +8,9 @@ coverage/
 *.tsbuildinfo
 artifacts/
 plans/
+# Locally installed agent skills and agent settings (the repo's own skill
+# lives in skills/ and stays tracked).
+/.agents/
+/.claude/skills/
+/.claude/settings.local.json
+/skills-lock.json

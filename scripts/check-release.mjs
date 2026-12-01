@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
-// Run by the release workflow before publishing: the pushed tag, both package
+// Run by the release workflow before publishing: the release tag, both package
 // versions, and the changelog must agree, so `init` defaults to an image tag
 // that the same release publishes.
 const tag = process.argv[2] ?? '';

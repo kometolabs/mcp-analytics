@@ -1,8 +1,10 @@
 # Releasing
 
-Releases are tag-driven: `.github/workflows/release.yml` verifies the tag,
-runs the tests (including the `init` deployment check), publishes both npm
-packages with provenance, and pushes the multi-arch receiver image to GHCR.
+Releases are started by hand; pushing a tag publishes nothing. Run
+`.github/workflows/release.yml` from the Actions tab on a `v*` tag: it verifies
+the tag and runs the tests (including the `init` deployment check), then waits
+for your approval of the `release` environment before it publishes both npm
+packages with provenance and pushes the multi-arch receiver image to GHCR.
 `.github/workflows/ci.yml` runs the same tests, plus the demo and full
 deployment checks, on every push to `main` and on pull requests.
 
@@ -30,8 +32,14 @@ deployment checks, on every push to `main` and on pull requests.
    `GITHUB_TOKEN`. Afterwards, make the package public under the organization's
    Packages settings and link it to the repository, so `docker compose pull`
    works without a login.
-6. **Environment:** the `npm` job runs in a GitHub environment named `release`
-   (created on first use). Add required reviewers there to approve each publish.
+6. **Environment:** both publishing jobs (`npm` and `image`) run in a GitHub
+   environment named `release` (Settings > Environments). Add yourself as a
+   required reviewer, and under "Deployment branches and tags" allow only the
+   tag pattern `v*`, so a workflow changed on a branch cannot use the
+   environment or its npm publishing rights.
+7. **Tag ruleset:** add a tag ruleset for `v*` (Settings > Rules > Rulesets)
+   that blocks updates and deletions. npm refuses to republish a version, but
+   GHCR would overwrite the image of a moved tag.
 
 ## Each release
 
@@ -42,6 +50,10 @@ deployment checks, on every push to `main` and on pull requests.
 3. Commit, then tag and push: `git tag v0.1.0 && git push origin main v0.1.0`.
    `scripts/check-release.mjs` refuses a tag that does not match both
    versions and the changelog.
+4. In the Actions tab, open **Release**, choose **Run workflow**, and pick the
+   tag under "Use workflow from". The workflow refuses to run on a branch.
+   When the tests pass, approve the `release` environment once; npm and the
+   image publish together.
 
 A prerelease tag (`v0.2.0-rc.1`) publishes to the npm `next` dist-tag and skips
 the floating image tags; a normal tag updates `latest` on npm, and `latest` plus
