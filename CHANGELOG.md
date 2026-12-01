@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.2
+
+**`@kometolabs/mcp-analytics-receiver`**
+
+- The `mcp_reader` role that Grafana queries with gets a 30-second
+  `statement_timeout`, so a runaway query stops. `migrate` applies it on the
+  next start of an existing deployment.
+- The container image no longer contains npm. Nothing ran it, and its bundled
+  dependencies carried advisories into the image.
+
+**`@kometolabs/mcp-analytics`**
+
+- No changes. Released with the receiver to keep the versions together.
+
 ## 0.1.1
 
 **`@kometolabs/mcp-analytics`**

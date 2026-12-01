@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: kometolabs
   source: https://github.com/kometolabs/mcp-analytics/tree/main/skills/mcp-analytics
-  version: "0.1.1"
+  version: "0.1.2"
 ---
 
 # Add MCP analytics to a server
