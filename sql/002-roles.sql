@@ -1,6 +1,7 @@
 -- The writer and reader roles and their grants. Run as the database owner after
 -- 001-schema.sql; safe to rerun. Roles are created NOLOGIN: the operator enables
--- LOGIN and sets passwords outside this file (the demo's init script does so).
+-- LOGIN and sets passwords outside this file (`mcp-analytics-admin migrate` does
+-- so when the role password variables are set).
 -- Never commit credentials here.
 DO $$
 BEGIN
@@ -24,3 +25,8 @@ REVOKE ALL ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz),
   mcp_analytics.subject_cohorts_at(timestamptz, text[], text[], text[], timestamptz) FROM mcp_writer, mcp_reader;
 GRANT EXECUTE ON FUNCTION mcp_analytics.subject_cohorts_at(timestamptz),
   mcp_analytics.subject_cohorts_at(timestamptz, text[], text[], text[], timestamptz) TO mcp_reader;
+
+-- Grafana runs the page's SQL as the reader; bound each query. The benchmark's
+-- slowest full refresh takes under 2 s. A query can still SET its own value, so
+-- this stops accidental runaway queries, not a dashboard editor.
+ALTER ROLE mcp_reader SET statement_timeout = '30s';

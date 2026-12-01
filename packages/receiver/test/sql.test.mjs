@@ -59,6 +59,9 @@ test('schema records its version, keeps it private, and refuses a newer schema',
     await assert.rejects(db.query('SELECT version FROM mcp_analytics.schema_info'), /permission denied/);
     await db.exec('RESET ROLE');
   }
+  // Grafana's reader queries are bounded at the role level.
+  assert.deepEqual((await rows("SELECT rolconfig FROM pg_roles WHERE rolname = 'mcp_reader'"))[0].rolconfig,
+    ['statement_timeout=30s']);
   await db.exec('UPDATE mcp_analytics.schema_info SET version = 3');
   try {
     await assert.rejects(db.exec(await readFile(schemaUrl, 'utf8')), /newer than this file \(version 2\)/);

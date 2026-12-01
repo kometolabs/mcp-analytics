@@ -17,6 +17,8 @@ The demo is pinned to Grafana 13.3.2 and PostgreSQL 18.7. The Compose services b
 only to localhost. The Grafana data source logs in as `mcp_reader`, which receives
 only the sanitized analytics views. The SQL data source can run arbitrary SQL
 under that role: the database grants, not dashboard variables, enforce access.
+The role's `statement_timeout` of 30 seconds stops a runaway query; a query
+that sets its own value can lift it.
 
 ## Viewer and kiosk entry
 
