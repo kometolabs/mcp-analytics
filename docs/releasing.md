@@ -45,10 +45,12 @@ deployment checks, on every push to `main` and on pull requests.
 
 1. Bump `version` in `packages/sdk/package.json` and
    `packages/receiver/package.json` (they move together: `init` writes an image
-   tag equal to the receiver version).
+   tag equal to the receiver version), and `metadata.version` in
+   `skills/mcp-analytics/SKILL.md` (it names the SDK release the skill
+   describes).
 2. Add a `## <version>` section to `CHANGELOG.md`.
 3. Commit, then tag and push: `git tag v0.1.0 && git push origin main v0.1.0`.
-   `scripts/check-release.mjs` refuses a tag that does not match both
+   `scripts/check-release.mjs` refuses a tag that does not match the three
    versions and the changelog.
 4. In the Actions tab, open **Release**, choose **Run workflow**, and pick the
    tag under "Use workflow from". The workflow refuses to run on a branch.

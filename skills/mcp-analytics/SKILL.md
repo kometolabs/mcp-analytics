@@ -1,6 +1,11 @@
 ---
 name: mcp-analytics
 description: Add self-hosted, privacy-preserving usage analytics to an MCP server built on the MCP TypeScript SDK (v1 @modelcontextprotocol/sdk or v2 @modelcontextprotocol/server) with @kometolabs/mcp-analytics. Use when the user wants analytics, telemetry, usage or adoption metrics, or tool-call tracking for their MCP server, or asks to set up or verify mcp-analytics.
+license: Apache-2.0
+metadata:
+  author: kometolabs
+  source: https://github.com/kometolabs/mcp-analytics/tree/main/skills/mcp-analytics
+  version: "0.1.0"
 ---
 
 # Add MCP analytics to a server
