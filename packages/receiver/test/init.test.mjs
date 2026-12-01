@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -59,6 +59,12 @@ test('invalid options and targets fail with a message and exit code, never a sec
   const file = path.join(root, 'a-file');
   await writeFile(file, '');
   await assert.rejects(initDeployment({ directory: file }), /not a directory/);
+  // A broken .env symlink is refused instead of followed.
+  const linked = path.join(root, 'linked');
+  await mkdir(linked);
+  await symlink(path.join(root, 'elsewhere.env'), path.join(linked, '.env'));
+  await assert.rejects(initDeployment({ directory: linked, random }), /remove it and rerun init/);
+  await assert.rejects(stat(path.join(root, 'elsewhere.env')), { code: 'ENOENT' });
   const lines = [];
   const io = { stdout: line => lines.push(line), stderr: line => lines.push(line) };
   assert.equal(await runInit([], io), 2);

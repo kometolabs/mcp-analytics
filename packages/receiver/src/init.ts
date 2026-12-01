@@ -143,7 +143,16 @@ export async function initDeployment(options: InitOptions): Promise<InitResult> 
       `GRAFANA_VIEWER_PASSWORD=${random(24)}`,
       '',
     ];
-    await writeFile(envFile, lines.join('\n'), { mode: 0o600 });
+    // 'wx' never replaces a .env that appeared after the check above, and
+    // never follows a broken symlink to write the secrets somewhere else.
+    try {
+      await writeFile(envFile, lines.join('\n'), { mode: 0o600, flag: 'wx' });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new InitError('Something other than a readable .env file is at the .env path; remove it and rerun init');
+      }
+      throw error;
+    }
     await chmod(envFile, 0o600);
     settings = parseEnv(lines.join('\n'));
     created.push('.env');
