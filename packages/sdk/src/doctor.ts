@@ -103,7 +103,7 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorRepo
     add({ name: 'project', status: 'skip', code: 'skipped', message: 'skipped: the write key was rejected' });
   } else if (answer.status === 403) {
     add({ name: 'write key', status: 'ok', code: 'write_key_ok', message: 'accepted' });
-    add({ name: 'project', status: 'fail', code: 'project_rejected', message: `HTTP 403: the receiver accepts another project than ${info.projectId}; compare it with the receiver MCP_ANALYTICS_PROJECT_ID` });
+    add({ name: 'project', status: 'fail', code: 'project_rejected', message: `HTTP 403: the receiver does not accept project ${info.projectId}; compare it with the receiver MCP_ANALYTICS_PROJECT_ID` });
   } else if (answer.ok) {
     add({ name: 'write key', status: 'ok', code: 'write_key_ok', message: 'accepted' });
     add({ name: 'project', status: 'ok', code: 'project_ok', message: `${info.projectId} accepted` });
@@ -114,13 +114,17 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorRepo
   return finish();
 }
 
-/** A human-readable report: one line per check. */
+// A full URL, because installed copies of the package have no docs/ folder.
+const TROUBLESHOOTING_URL = 'https://github.com/kometolabs/mcp-analytics/blob/main/docs/troubleshooting.md#doctor-codes';
+
+/** A human-readable report: one line per check, then the failing codes and where they are explained. */
 export function formatDoctor(report: DoctorReport): string {
   const lines = ['MCP analytics doctor'];
   for (const check of report.checks) lines.push(`  ${check.status.padEnd(4)}  ${check.name.padEnd(13)}  ${check.message}`);
   lines.push('');
+  const failed = report.checks.filter((check) => check.status === 'fail').map((check) => check.code);
   lines.push(report.ok
     ? 'No problems found. Set MCP_ANALYTICS_DEBUG=1 on your MCP server to see each recorded call.'
-    : 'Problems found. The codes are explained in the troubleshooting guide (docs/troubleshooting.md).');
+    : `Problems found (${failed.join(', ')}). See ${TROUBLESHOOTING_URL}`);
   return lines.join('\n');
 }

@@ -84,6 +84,10 @@ test('the CLI reads --url and --env-file, prints text or JSON, and sets the exit
     assert.match(out.at(-1), /No problems found/);
     assert.equal(await runCli(['doctor', '--url', URL_, '--json'], { ...io, fetch: receiver({ logs: 401 }).fetch }), 1);
     assert.equal(JSON.parse(out.at(-1)).checks[3].code, 'write_key_rejected');
+    // Text output names the failing codes and links the guide by full URL (no docs/ in the package).
+    assert.equal(await runCli(['doctor', '--url', URL_], { ...io, fetch: receiver({ logs: 403 }).fetch }), 1);
+    assert.match(out.at(-1), /the receiver does not accept project my-product;/);
+    assert.match(out.at(-1), /\nProblems found \(project_rejected\)\. See https:\/\/github\.com\/kometolabs\/mcp-analytics\/blob\/main\/docs\/troubleshooting\.md#doctor-codes$/);
     assert.ok(!out.join('\n').includes('PRIVATE_'));
     assert.equal(await runCli([], io), 2);
     assert.equal(await runCli(['bogus'], io), 2);
