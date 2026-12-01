@@ -6,9 +6,9 @@ cloud, and no tool arguments, results, or raw identities ever leave your server.
 
 By [Kometo Labs](https://kometo.co).
 
-![The analytics page: active users, tool calls, success rate, p95 duration, activity, tools, clients, seven-day activation, and week-two return](docs/dashboard.png)
+![The analytics page in kiosk mode: active users, tool calls, success rate, p95 duration, activity, tools, clients, seven-day activation, and week-two return](docs/dashboard.png)
 
-*The page with the synthetic demo data.*
+*The page in kiosk mode with the synthetic demo data.*
 
 ## Add to your server
 

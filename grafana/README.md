@@ -49,6 +49,10 @@ opening the home page directly does not force kiosk. Esc exits it. The Viewer
 role supplies the read-only permissions. Verify the page's appearance in the
 running demo after Grafana upgrades.
 
+![The analytics page in kiosk mode: filters and date picker, active users, tool calls, success rate, p95 duration, activity, tools, clients, seven-day activation, and week-two return](../docs/dashboard.png)
+
+*The kiosk entry as the Viewer, with the synthetic demo data.*
+
 ## Layout
 
 - A one-line header naming the selected projects and servers. A hidden
