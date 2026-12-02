@@ -16,6 +16,16 @@ x-demo: &demo-build
   dockerfile: packages/receiver/Dockerfile
   target: demo
 
+# Health checks gate startup order: every 2s while a service starts, then
+# every 30s (start_interval needs Docker Engine 25+). The HTTP checks use the
+# Alpine image's BusyBox wget, which costs far less CPU than starting Node.
+x-healthcheck-timing: &healthcheck-timing
+  interval: 30s
+  timeout: 3s
+  retries: 3
+  start_period: 30s
+  start_interval: 2s
+
 services:
   postgres:
     image: postgres:18.7
@@ -28,10 +38,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
+      <<: *healthcheck-timing
       test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
-      interval: 2s
-      timeout: 3s
-      retries: 30
     stop_grace_period: 20s
 
   # One-shot: applies the schema and roles and sets the writer and reader
@@ -69,11 +77,8 @@ services:
       PGUSER: mcp_writer
       PGPASSWORD: ${MCP_ANALYTICS_WRITER_PASSWORD:-local-demo-writer}
     healthcheck:
-      test: [CMD, node, --input-type=module, -e, 'const r = await fetch("http://127.0.0.1:4318/health"); process.exit(r.ok ? 0 : 1)']
-      interval: 2s
-      timeout: 3s
-      retries: 30
-      start_period: 10s
+      <<: *healthcheck-timing
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:4318/health]
     stop_grace_period: 15s
 
   # Optional dedicated Collector; the SDK can also send directly to receiver.
@@ -173,10 +178,8 @@ services:
       MCP_ANALYTICS_URL: http://${MCP_ANALYTICS_WRITE_KEY:-local-demo-write-key-change-before-real-use}@receiver:4318/demo
       MCP_ANALYTICS_IDENTITY_SECRET: ${MCP_ANALYTICS_IDENTITY_SECRET:-synthetic-demo-key-change-before-real-use-2026}
     healthcheck:
-      test: [CMD, node, --input-type=module, -e, 'const r = await fetch("http://127.0.0.1:4318/health"); process.exit(r.ok ? 0 : 1)']
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      <<: *healthcheck-timing
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:4318/health]
     stop_grace_period: 10s
 
 volumes:

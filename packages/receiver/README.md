@@ -35,8 +35,11 @@ applications reach the receiver, used in the printed connection string; default
 
 Both commands are safe to rerun. `init` never overwrites `.env`, so the
 database passwords stay valid, and leaves `compose.yaml` and `grafana/` alone
-unless `--force` is given (use it after upgrading the package to refresh the
-templates). `docker compose up -d` reruns the idempotent migration.
+unless `--force` is given (see [Upgrade an existing deployment](#upgrade-an-existing-deployment)).
+`docker compose up -d` reruns the idempotent migration. With Docker Engine 25
+or later, the health checks that order startup run every 2 seconds while a
+service starts and every 30 seconds after; older engines start about 30
+seconds slower.
 
 Every port is published on `127.0.0.1` by default. Before applications on other
 hosts can send events, put an HTTPS reverse proxy in front of the receiver (and
@@ -48,6 +51,24 @@ page shows as "Not configured" until it is set, is a later step:
 docker compose run --rm migrate mcp-analytics-admin configure \
   --project my-analytics --server default --environment production --value-tool create_report
 ```
+
+### Upgrade an existing deployment
+
+`init` never changes `.env`, which pins the receiver image, so an upgrade
+takes three steps in the deployment directory. Use the same version in both
+of the first two:
+
+1. Refresh the templates with
+   `npx @kometolabs/mcp-analytics-receiver@<version> init . --force`. This
+   rewrites `compose.yaml` and `grafana/` and keeps `.env`. Keep your own
+   changes (memory limits, for example) in a `compose.override.yaml` next to
+   `compose.yaml`: Compose merges it automatically and `init` never touches it.
+2. Set `MCP_ANALYTICS_IMAGE=ghcr.io/kometolabs/mcp-analytics-receiver:<version>`
+   in `.env`.
+3. Run `docker compose pull && docker compose up -d`. Compose recreates the
+   services whose configuration changed and reruns `migrate`, which upgrades
+   the schema. Data stays in the volumes. A restarted receiver is unavailable
+   for a few seconds, and the SDK retries the batches it queued meanwhile.
 
 ### Resources
 
@@ -65,6 +86,10 @@ system reclaims under pressure: spare RAM makes dashboard queries faster but
 is not required. Plan for about 256 MB of free RAM for the receiver and
 PostgreSQL, and 512 MB to 1 GB with the bundled Grafana. Disk: about 47 MiB of table and indexes per 100,000 events (about
 0.5 KB per event); `mcp-analytics-admin retention` deletes old events.
+
+If you limit Grafana's memory (`mem_limit`), give it at least 512 MiB. Grafana
+13 idles at around 320 MiB, and under a 384 MiB limit it kept re-reading its
+files from disk.
 
 ### Container image
 

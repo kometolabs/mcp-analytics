@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+**`@kometolabs/mcp-analytics-receiver`**
+
+- The generated `compose.yaml` health checks no longer load an idle host. The
+  receiver's check uses the image's BusyBox `wget` instead of starting a Node
+  process, and checks run every 2 seconds only while a service starts
+  (`start_interval`, Docker Engine 25+), then every 30 seconds. Existing
+  deployments get the change by refreshing the templates, as described in
+  [Upgrade an existing deployment](packages/receiver/README.md#upgrade-an-existing-deployment).
+- The README documents upgrading a deployment and a 512 MiB memory floor for
+  Grafana.
+
 ## 0.1.2
 
 **`@kometolabs/mcp-analytics-receiver`**

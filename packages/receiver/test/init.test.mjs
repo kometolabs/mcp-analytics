@@ -35,6 +35,22 @@ test('init writes the templates and a private .env, and prints the application s
     await readFile(new URL('../deploy/compose.yaml', import.meta.url), 'utf8'));
 });
 
+test('the template health checks stay cheap at idle', async () => {
+  const compose = await readFile(new URL('../deploy/compose.yaml', import.meta.url), 'utf8');
+  const timing = /^x-healthcheck-timing: &healthcheck-timing\n((?: {2}.+\n)+)/m.exec(compose)?.[1];
+  assert.ok(timing, 'the shared timing block exists');
+  assert.match(timing, /^ {2}interval: 30s$/m);
+  assert.match(timing, /^ {2}start_period: 30s$/m);
+  assert.match(timing, /^ {2}start_interval: 2s$/m);
+  const checks = compose.match(/^ {4}healthcheck:\n(?: {6}.+\n)+/gm) ?? [];
+  assert.ok(checks.length >= 2, 'postgres and the receiver have health checks');
+  for (const check of checks) {
+    assert.match(check, /^ {6}<<: \*healthcheck-timing$/m, check);
+    // Starting Node for every check kept an idle receiver at about 30% CPU.
+    assert.doesNotMatch(check, /^ {6}test: \[CMD, node\b/m, check);
+  }
+});
+
 test('rerunning keeps .env and edited templates unless --force; .env is never overwritten', async () => {
   const directory = path.join(root, 'rerun');
   await initDeployment({ directory, random, project: 'product', publicUrl: 'https://analytics.example.com/base/' });
