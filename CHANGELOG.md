@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
 **`@kometolabs/mcp-analytics-receiver`**
 
@@ -12,6 +12,10 @@
   [Upgrade an existing deployment](packages/receiver/README.md#upgrade-an-existing-deployment).
 - The README documents upgrading a deployment and a 512 MiB memory floor for
   Grafana.
+
+**`@kometolabs/mcp-analytics`**
+
+- No changes. Released with the receiver to keep the versions together.
 
 ## 0.1.2
 
