@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.5
+
+**`@kometolabs/mcp-analytics-receiver`**
+
+- No changes. Released with the SDK to keep the versions together.
 
 **`@kometolabs/mcp-analytics`**
 
