@@ -1,6 +1,6 @@
 {
   "name": "@kometolabs/mcp-analytics",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Metadata-only usage analytics for MCP servers, stored in your PostgreSQL and shown in your Grafana: one observe() call, no content collected",
   "author": "Kometo Labs (https://kometo.co)",
   "license": "Apache-2.0",
