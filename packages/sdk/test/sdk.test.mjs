@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 
-const { createAnalytics, hashSubject, validateEvent } = await import(process.env.SDK_TEST_SOURCE === '1' ? '../src/index.ts' : '../dist/index.js');
+const { DEFAULT_CLIENTS, createAnalytics, hashSubject, validateEvent } = await import(process.env.SDK_TEST_SOURCE === '1' ? '../src/index.ts' : '../dist/index.js');
 const secret = 'demo-only-identity-secret-32-characters';
 const subject = { issuer: 'https://identity.example.test', tenant: 'workspace', id: 'private.person@example.test' };
 const canary = 'PRIVATE_PAYLOAD_TOKEN_very_sensitive';
@@ -495,6 +495,25 @@ test('client labels match configured clients ignoring case and through aliases',
     assert.ok(!error.message.includes(canary));
     return true;
   });
+});
+
+test('a client name without an exact match falls back to its name without a trailing parenthesized variant', async () => {
+  const seen = [];
+  const { analytics, events } = setup({ clients: DEFAULT_CLIENTS, onDiagnostic: diagnostic => seen.push(diagnostic) });
+  for (const label of ['openai-mcp (Codex)', 'OpenAI-MCP(Atlas)', 'Claude Code (beta)', 'openai-mcp (a) (b)', '(Codex)', 'some-new-client (x)']) {
+    await analytics.observeTool('search', () => true, { clientApplication: label });
+  }
+  await analytics.close();
+  assert.deepEqual(events().map(event => event.clientApplication), ['chatgpt', 'chatgpt', 'claude-code', 'unknown', 'unknown', 'unknown']);
+  await delay(1);
+  assert.equal(analytics.getStats().unknownClients, 3);
+
+  const aliased = setup({ clients: DEFAULT_CLIENTS, clientAliases: { 'openai-mcp (Codex)': 'codex' } });
+  for (const label of ['openai-mcp (Codex)', 'openai-mcp (Atlas)']) {
+    await aliased.analytics.observeTool('search', () => true, { clientApplication: label });
+  }
+  await aliased.analytics.close();
+  assert.deepEqual(aliased.events().map(event => event.clientApplication), ['codex', 'chatgpt'], 'an exact alias wins');
 });
 
 test('a flush sends events queued before it; arrivals during a write wait for the next flush', async () => {

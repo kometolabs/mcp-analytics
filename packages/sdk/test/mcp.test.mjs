@@ -98,7 +98,8 @@ test('reported client names map through the built-in families; the handshake is 
   await legacy.call('search', undefined, { mcpReq: {} });
   const modern = observe(new FakeServer('ChatGPT'), { analytics, context: () => ({ sourceTag: 'direct' }) });
   modern.registerTool('search', {}, () => 'ok');
-  for (const name of ['cursor-vscode', 'Visual Studio Code', 'codex-mcp-client', 'gemini-cli', 'Zed', 'some-new-client']) {
+  // `openai-mcp (Codex)` is what ChatGPT desktop and Codex CLI (through ChatGPT's connector) report.
+  for (const name of ['cursor-vscode', 'Visual Studio Code', 'codex-mcp-client', 'gemini-cli', 'Zed', 'openai-mcp (Codex)', 'some-new-client']) {
     await modern.call('search', undefined, envelope(name));
   }
   const overridden = observe(new FakeServer(), { analytics, context: () => ({ clientApplication: 'goose' }) });
@@ -106,8 +107,8 @@ test('reported client names map through the built-in families; the handshake is 
   await overridden.call('search', undefined, envelope('cursor-vscode'));
   await analytics.close();
   assert.deepEqual(events.map(event => event.clientApplication),
-    ['claude', 'cursor', 'vscode', 'codex', 'gemini', 'zed', 'unknown', 'goose']);
-  assert.ok(events.slice(1, 7).every(event => event.sourceTag === 'direct'));
+    ['claude', 'cursor', 'vscode', 'codex', 'gemini', 'zed', 'chatgpt', 'unknown', 'goose']);
+  assert.ok(events.slice(1, 8).every(event => event.sourceTag === 'direct'));
 });
 
 test('without clientInfo or a handshake, the User-Agent product names the client, as on stateless legacy requests', async () => {

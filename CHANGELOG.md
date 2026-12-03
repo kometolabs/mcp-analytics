@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**`@kometolabs/mcp-analytics`**
+
+- ChatGPT is recorded as `chatgpt` again instead of `unknown`. The updated
+  ChatGPT desktop app, and Codex CLI using ChatGPT's connector, now report
+  themselves as `openai-mcp (Codex)`. A client name with no exact match in the
+  allowlist is now tried again without a trailing parenthesized variant, so
+  `openai-mcp (Codex)` matches `openai-mcp`. An exact name or `clientAliases`
+  entry still wins, so `openai-mcp (Codex)` can be mapped to `codex` instead.
+
 ## 0.1.4
 
 **`@kometolabs/mcp-analytics-receiver`**

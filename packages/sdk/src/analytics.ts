@@ -685,7 +685,11 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
         if (clientApplication !== undefined) {
           const label = typeof clientApplication === 'string' && clientApplication.length <= MAX_CLIENT_LABEL
             ? clientApplication.toLowerCase() : undefined;
-          const configured = label === undefined ? undefined : clients.get(label);
+          // A name with no exact match falls back to the name without its
+          // trailing parenthesized variant (`openai-mcp (Codex)` -> `openai-mcp`),
+          // so an exact alias still wins.
+          const configured = label === undefined ? undefined
+            : clients.get(label) ?? clients.get(label.replace(/\s*\([^()]*\)$/, ''));
           if (configured !== undefined) event.clientApplication = configured;
           // An explicit 'unknown' is an honest answer, not a missing alias.
           else unknownClient = label !== 'unknown';
