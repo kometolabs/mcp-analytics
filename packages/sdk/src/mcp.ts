@@ -25,6 +25,8 @@ export interface McpToolContext {
   readonly http?: { readonly authInfo?: AuthInfoLike; readonly req?: Request };
   /** SDK v1: verified bearer-token information. */
   readonly authInfo?: AuthInfoLike;
+  /** SDK v1: the HTTP request headers, with lowercase names. */
+  readonly requestInfo?: { readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>> };
   /** SDK v1: the request's `_meta`. */
   readonly _meta?: Readonly<Record<string, unknown>>;
 }
@@ -171,8 +173,23 @@ function clientName(server: McpServerLike, ctx: unknown): string | undefined {
     const info = meta?.[CLIENT_INFO_META_KEY] as { name?: unknown } | undefined;
     if (typeof info?.name === 'string') return info.name;
     const legacy = server.server?.getClientVersion?.()?.name;
-    return typeof legacy === 'string' ? legacy : undefined;
+    if (typeof legacy === 'string') return legacy;
+    return userAgentProduct(context);
   } catch { return undefined; }
+}
+
+/**
+ * The first product name in the HTTP User-Agent (`openai-mcp/1.0.0 (ChatGPT)`
+ * -> `openai-mcp`). Stateless serving builds a new server for each request, so
+ * a legacy client that names itself only in the initialize handshake (ChatGPT,
+ * Cursor) is known on later calls only by this header.
+ */
+function userAgentProduct(context: McpToolContext | undefined): string | undefined {
+  const header = context?.http?.req?.headers.get('user-agent') ?? context?.requestInfo?.headers?.['user-agent'];
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value !== 'string') return undefined;
+  const product = value.trim().split(/[\s/]/, 1)[0];
+  return product ? product : undefined;
 }
 
 function merge(clientApplication: string | undefined, user: UserInput, extra: EventContext | undefined): EventContext {

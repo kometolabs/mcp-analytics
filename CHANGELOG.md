@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**`@kometolabs/mcp-analytics`**
+
+- Stateless servers, such as those built with Vercel's `mcp-handler`, now
+  record ChatGPT and Cursor instead of `unknown`. These clients name
+  themselves only in the initialize handshake, which a server built for each
+  request no longer has when a tool is called, so the client label falls back
+  to the first product name in the HTTP `User-Agent` (`openai-mcp/1.0.0` gives
+  `openai-mcp`). It passes through the client allowlist like any other label.
+
 ## 0.1.3
 
 **`@kometolabs/mcp-analytics-receiver`**

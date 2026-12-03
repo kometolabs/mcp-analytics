@@ -110,6 +110,25 @@ test('reported client names map through the built-in families; the handshake is 
   assert.ok(events.slice(1, 7).every(event => event.sourceTag === 'direct'));
 });
 
+test('without clientInfo or a handshake, the User-Agent product names the client, as on stateless legacy requests', async () => {
+  const { analytics, events, diagnostics } = analyticsFor();
+  const http = ua => ({ req: new Request('https://mcp.example/mcp', { method: 'POST', headers: { 'user-agent': ua } }) });
+  const stateless = observe(new FakeServer(), { analytics });
+  stateless.registerTool('search', {}, () => 'ok');
+  for (const ua of ['openai-mcp/1.0.0 (ChatGPT)', 'Cursor/2.4.28 (darwin arm64)', 'cursor/1.0.0', 'node']) {
+    await stateless.call('search', undefined, { mcpReq: {}, http: http(ua) });
+  }
+  await stateless.call('search', undefined, { requestInfo: { headers: { 'user-agent': 'openai-mcp/1.0.0' } } });
+  await stateless.call('search', undefined, { ...envelope('Claude Code'), http: http('openai-mcp/1.0.0') });
+  const handshake = observe(new FakeServer('claude-ai'), { analytics });
+  handshake.registerTool('search', {}, () => 'ok');
+  await handshake.call('search', undefined, { mcpReq: {}, http: http('openai-mcp/1.0.0') });
+  await analytics.close();
+  assert.deepEqual(events.map(event => event.clientApplication),
+    ['chatgpt', 'cursor', 'cursor', 'unknown', 'chatgpt', 'claude-code', 'claude']);
+  assert.deepEqual(diagnostics, [{ code: 'unknown_client', events: 1 }]);
+});
+
 test('with an identity secret, the verified OAuth subject is used by default in either SDK version; user: false opts out', async () => {
   const { analytics, events } = analyticsFor();
   const v2 = observe(new FakeServer(), { analytics });
