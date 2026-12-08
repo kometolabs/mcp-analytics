@@ -15,8 +15,8 @@ cd my-analytics && docker compose up -d
 ```
 
 `init` writes three things into the directory and prints the two settings the
-MCP server needs (`MCP_ANALYTICS_URL` and `MCP_ANALYTICS_IDENTITY_SECRET`) and
-the Grafana login:
+MCP server needs (`MCP_ANALYTICS_URL` and `MCP_ANALYTICS_IDENTITY_SECRET`), the
+command that installs the coding-agent skill, and the Grafana login:
 
 - `compose.yaml`: PostgreSQL 18, a one-shot `migrate` service
   (`mcp-analytics-admin migrate`: schema, roles, and the writer and reader

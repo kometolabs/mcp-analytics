@@ -12,6 +12,20 @@ By [Kometo Labs](https://kometo.co).
 
 ## Add to your server
 
+### With a coding agent (recommended)
+
+```sh
+npx skills add kometolabs/mcp-analytics
+```
+
+Then ask your agent to add analytics to your MCP server. The
+[skill](skills/mcp-analytics/SKILL.md) detects your SDK version, adds
+`observe()`, sets up user metrics, asks you for `MCP_ANALYTICS_URL`, and runs
+`doctor`. On a server that already has analytics, it upgrades the SDK instead.
+Keep the skill current with `npx skills update mcp-analytics`.
+
+### By hand
+
 ```sh
 npm install @kometolabs/mcp-analytics
 ```
@@ -41,10 +55,6 @@ stdio servers and with per-request HTTP servers.
 - **See it working:** `npx @kometolabs/mcp-analytics doctor` checks the
   configuration, the receiver, the write key, and the project without writing
   data. `MCP_ANALYTICS_DEBUG=1` prints one stderr line per recorded call.
-
-Coding agents can do this for you: `npx skills add kometolabs/mcp-analytics`
-installs a [skill](skills/mcp-analytics/SKILL.md) that detects your SDK
-version, adds `observe()`, and runs `doctor`.
 
 More: the [SDK reference](packages/sdk/README.md) and examples for a
 [v2 stdio server](examples/minimal-server/README.md), a

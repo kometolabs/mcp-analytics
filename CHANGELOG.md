@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**`@kometolabs/mcp-analytics-receiver`**
+
+- `init` also prints the command that installs the coding-agent skill, next
+  to the two settings the MCP server needs.
+
 **`@kometolabs/mcp-analytics`**
 
 - Events are no longer lost when the receiver restarts or PostgreSQL is
@@ -13,6 +18,12 @@
 - Debug output (`MCP_ANALYTICS_DEBUG=1`) prints each retried attempt, such as
   `retrying 1 event (HTTP 503)`, so a failing receiver is visible right away
   instead of after the retries run out.
+
+**Agent skill**
+
+- On a server that already has analytics, the skill upgrades the SDK, reads
+  the changelog for changes that need action, and runs `doctor`, instead of
+  repeating the setup.
 
 ## 0.1.5
 

@@ -1,6 +1,6 @@
 ---
 name: mcp-analytics
-description: Add self-hosted, privacy-preserving usage analytics to an MCP server built on the MCP TypeScript SDK (v1 @modelcontextprotocol/sdk or v2 @modelcontextprotocol/server) with @kometolabs/mcp-analytics. Use when the user wants analytics, telemetry, usage or adoption metrics, or tool-call tracking for their MCP server, or asks to set up or verify mcp-analytics.
+description: Add self-hosted, privacy-preserving usage analytics to an MCP server built on the MCP TypeScript SDK (v1 @modelcontextprotocol/sdk or v2 @modelcontextprotocol/server) with @kometolabs/mcp-analytics. Use when the user wants analytics, telemetry, usage or adoption metrics, or tool-call tracking for their MCP server, or asks to set up, upgrade, or verify mcp-analytics.
 license: Apache-2.0
 metadata:
   author: kometolabs
@@ -28,12 +28,29 @@ one `observe()` call and one environment variable.
   or `handler.fetch(request, { authInfo })`; v1 `requireBearerAuth` middleware
   or transports that pass `authInfo`).
 
+## Already integrated? Upgrade instead
+
+If `package.json` already lists `@kometolabs/mcp-analytics` and the server
+calls `observe()`, do not repeat steps 2-6. Upgrade instead:
+
+1. Note the installed version, then install the latest with the project's
+   package manager: `npm install @kometolabs/mcp-analytics@latest` (or
+   `pnpm add`).
+2. Read the sections of
+   https://github.com/kometolabs/mcp-analytics/blob/main/CHANGELOG.md between
+   the old and the new version. Apply what they ask of applications, and tell
+   the user about changed defaults.
+3. Run step 7.
+
+The analytics backend is upgraded separately by whoever runs it; see
+https://github.com/kometolabs/mcp-analytics/blob/main/packages/receiver/README.md#upgrade-an-existing-deployment.
+
 ## 2. Install
 
 Use the project's package manager (check the lockfile):
 
 ```sh
-npm install @kometolabs/mcp-analytics      # or: pnpm add / yarn add
+npm install @kometolabs/mcp-analytics      # or: pnpm add
 ```
 
 The package has no runtime dependencies.

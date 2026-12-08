@@ -4,6 +4,14 @@ By [Kometo Labs](https://kometo.co). Part of [MCP Analytics](https://github.com/
 
 A small Node.js/TypeScript SDK for metadata-only MCP analytics. It has no runtime dependencies and sends OTLP/HTTP logs to your self-hosted analytics receiver. One connection string configures it; the application needs no database driver or database credentials. It does not proxy MCP traffic, change tool schemas, or collect arguments, results, prompts, raw identities, credentials, or error messages.
 
+## With a coding agent
+
+```sh
+npx skills add kometolabs/mcp-analytics
+```
+
+Then ask your agent to add analytics to your MCP server. The [skill](../../skills/mcp-analytics/SKILL.md) detects your SDK version, adds `observe()`, sets up user metrics, asks you for `MCP_ANALYTICS_URL`, and runs `doctor`. On a server that already has analytics, it upgrades the SDK instead. Keep the skill current with `npx skills update mcp-analytics`. To integrate by hand, read on.
+
 ## MCP servers
 
 ```ts

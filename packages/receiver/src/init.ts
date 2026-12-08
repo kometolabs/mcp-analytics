@@ -193,6 +193,7 @@ export function describeInit(result: InitResult, cwd = process.cwd()): string {
     'Add to your MCP server\'s environment:',
     `  MCP_ANALYTICS_URL=${result.application.url}`,
     `  MCP_ANALYTICS_IDENTITY_SECRET=${result.application.identitySecret}`,
+    'Or let a coding agent add it: npx skills add kometolabs/mcp-analytics',
     '',
     `Dashboard: ${result.grafana.url} (user ${result.grafana.user}, password ${result.grafana.password})`,
     'Set MCP_ANALYTICS_PUBLIC_URL in .env to the receiver\'s public HTTPS address before sharing the URL.',

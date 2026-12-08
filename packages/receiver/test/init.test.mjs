@@ -31,6 +31,7 @@ test('init writes the templates and a private .env, and prints the application s
   const text = describeInit(result, root);
   assert.ok(text.includes("cd 'My Analytics!' && docker compose up -d"), text);
   assert.ok(text.includes(`MCP_ANALYTICS_URL=${result.application.url}`));
+  assert.ok(text.includes('npx skills add kometolabs/mcp-analytics'), text);
   assert.equal(await readFile(path.join(directory, 'compose.yaml'), 'utf8'),
     await readFile(new URL('../deploy/compose.yaml', import.meta.url), 'utf8'));
 });
