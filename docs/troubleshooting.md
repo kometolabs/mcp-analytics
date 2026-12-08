@@ -16,7 +16,10 @@ machine-readable output; the exit code is 1 when a check fails.
 
 Then set `MCP_ANALYTICS_DEBUG=1` on the MCP server: each recorded call prints
 one stderr line (`tool_call add_note ok 3.2 ms client=claude user=4be1a8c09d2f`)
-and each delivery prints `sent N events` or a diagnostic code.
+and each delivery prints `sent N events` or a diagnostic code. A failed attempt
+that will be retried prints `retrying N events` with the HTTP status, `no
+response` (a network error or timeout), or `sink error` (a custom sink).
+Retries continue for up to 30 seconds.
 
 ## `doctor` codes
 

@@ -10,6 +10,9 @@
   of the documented 30-second queue lifetime. Retries now continue until that
   lifetime (`maxRetryAgeMs`) ends, with delays that double up to 5 seconds.
   `maxRetries` no longer has a default; set it to cap the attempts as before.
+- Debug output (`MCP_ANALYTICS_DEBUG=1`) prints each retried attempt, such as
+  `retrying 1 event (HTTP 503)`, so a failing receiver is visible right away
+  instead of after the retries run out.
 
 ## 0.1.5
 

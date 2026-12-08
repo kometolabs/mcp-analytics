@@ -115,7 +115,8 @@ interface AnalyticsOptions {
   onDiagnostic?: (diagnostic: Diagnostic) => void;
   /**
    * Prints one stderr line per recorded event (kind, tool, outcome, duration,
-   * client, and a hash prefix or `-` for the user) and per delivery result.
+   * client, and a hash prefix or `-` for the user), per delivery result, and
+   * per failed attempt that will be retried.
    * Never prints arguments, results, or identities. Falls back to MCP_ANALYTICS_DEBUG.
    */
   debug?: boolean;
@@ -773,6 +774,14 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
         const backoff = Math.min(retryDelayMs * 2 ** Math.min(entry.attempts - 1, 20), Math.max(retryDelayMs, MAX_RETRY_DELAY_MS));
         const remaining = Math.max(0, maxRetryAgeMs - (time - entry.queuedAt));
         entry.nextAttemptAt = time + Math.min(Math.max(backoff, failure?.retryAfterMs ?? 0), remaining);
+      }
+      // Retries can last the whole queue lifetime, so debug output shows them
+      // instead of staying silent until delivery succeeds or gives up.
+      if (debug) {
+        const queued = new Set(queue);
+        const retrying = entries.filter((entry) => queued.has(entry)).length;
+        const reason = failure?.status !== undefined ? `HTTP ${failure.status}` : failure ? 'no response' : 'sink error';
+        if (retrying > 0) debugLine(`retrying ${retrying} event${retrying === 1 ? '' : 's'} (${reason})`);
       }
     }).finally(() => {
       if (activeSink === attempt) activeSink = undefined;

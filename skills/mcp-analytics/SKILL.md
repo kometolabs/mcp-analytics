@@ -113,7 +113,10 @@ All checks should be `ok` (an `identity_missing` warning is fine without user
 metrics). Then run the server with `MCP_ANALYTICS_DEBUG=1`, call a tool, and
 expect a stderr line like
 `mcp-analytics: tool_call add_note ok 3.2 ms client=claude user=4be1a8c09d2f`
-followed by `mcp-analytics: sent 1 event`. For any failing code, see
+followed by `mcp-analytics: sent 1 event`. A `retrying 1 event (...)` line
+instead means the receiver has not accepted the batch yet: the SDK keeps
+retrying for up to 30 seconds before it reports `delivery_failed`. For any
+failing code, see
 https://github.com/kometolabs/mcp-analytics/blob/main/docs/troubleshooting.md.
 
 ## Do not

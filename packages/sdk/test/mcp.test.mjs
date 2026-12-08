@@ -273,3 +273,33 @@ test('debug mode prints one metadata line per event and delivery, never values',
   assert.ok(lines.every(line => !line.includes(canary)));
   await closeAnalytics();
 });
+
+test('debug mode prints each retry with its HTTP status or the lack of a response', async t => {
+  const responses = [
+    () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } }),
+    () => { throw new TypeError(canary); },
+    () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
+  ];
+  t.mock.method(globalThis, 'fetch', async () => responses.shift()());
+  const lines = await stderrOf(async () => {
+    const analytics = createAnalytics({ endpoint: 'http://localhost:4319/v1/logs', writeKey: 'test-write-key-not-a-production-secret',
+      projectId: 'demo', tools: ['search'], debug: true, flushIntervalMs: 0, retryDelayMs: 1, env: {} });
+    await analytics.observeTool('search', () => true);
+    await analytics.flush();
+    await analytics.close();
+    let failed = false;
+    const custom = createAnalytics({ projectId: 'demo', tools: ['search'], debug: true, flushIntervalMs: 0, retryDelayMs: 1, env: {},
+      sink: async () => { if (!failed) { failed = true; throw new Error(canary); } } });
+    await custom.observeTool('search', () => true);
+    await custom.flush();
+    await custom.close();
+  });
+  assert.deepEqual(lines.filter(line => !line.includes('tool_call')), [
+    'mcp-analytics: retrying 1 event (HTTP 503)',
+    'mcp-analytics: retrying 1 event (no response)',
+    'mcp-analytics: sent 1 event',
+    'mcp-analytics: retrying 1 event (sink error)',
+    'mcp-analytics: sent 1 event',
+  ]);
+  assert.ok(lines.every(line => !line.includes(canary)));
+});
