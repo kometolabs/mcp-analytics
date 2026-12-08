@@ -54,7 +54,7 @@ export type DiagnosticCode =
   | 'authentication_failed' // HTTP 401: check the write key.
   | 'project_rejected' // HTTP 403: the receiver is configured for another project.
   | 'delivery_rejected' // Another permanent rejection; the batch was discarded.
-  | 'delivery_failed' // Retries or the queue lifetime were exhausted.
+  | 'delivery_failed' // The queue lifetime, or maxRetries when set, was exhausted.
   | 'queue_full' // The bounded queue had no room.
   | 'unknown_tool' // A tool name outside `tools` was recorded as __unknown_tool__.
   | 'unknown_client' // A client label outside `clients` was recorded as unknown.
@@ -98,8 +98,11 @@ interface AnalyticsOptions {
   maxQueueBytes?: number;
   batchSize?: number;
   flushIntervalMs?: number;
+  /** Caps the retries per event. Unset, retries continue until maxRetryAgeMs. */
   maxRetries?: number;
+  /** The first retry delay; later delays double, up to 5 seconds or this value if larger. */
   retryDelayMs?: number;
+  /** How long an event may stay queued, including retries, before it is dropped. */
   maxRetryAgeMs?: number;
   sinkTimeoutMs?: number;
   flushTimeoutMs?: number;
@@ -276,6 +279,9 @@ const ALIAS_RULE = 'must be 1-64 ASCII letters, digits, underscores, dots, or hy
 const INTEGER_LIMIT = 2_147_483_647;
 const MAX_TOOLS = 1000;
 const MAX_CLIENT_LABEL = 256;
+// Retry delays stop doubling here, so attempts keep coming through the queue
+// lifetime and a receiver that returns is reached within a few seconds.
+const MAX_RETRY_DELAY_MS = 5000;
 
 // Messages name the field and its rule only, never the configured value.
 const configurationFailure: ConfigurationFailure = (problem) => {
@@ -550,7 +556,10 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
   const maxQueueBytes = integerOption('maxQueueBytes', config.maxQueueBytes, 1_048_576, 1);
   const batchSize = Math.min(integerOption('batchSize', config.batchSize, 100, 1), maxQueueEvents);
   const flushIntervalMs = integerOption('flushIntervalMs', config.flushIntervalMs, 1000, 0);
-  const maxRetries = integerOption('maxRetries', config.maxRetries, 3, 0);
+  // Unset, only the queue lifetime ends retries, so a receiver restart or a
+  // short database outage does not drop events after a few fast attempts.
+  const maxRetries = config.maxRetries === undefined ? Number.POSITIVE_INFINITY
+    : integerOption('maxRetries', config.maxRetries, 0, 0);
   const retryDelayMs = integerOption('retryDelayMs', config.retryDelayMs, 100, 1);
   const maxRetryAgeMs = integerOption('maxRetryAgeMs', config.maxRetryAgeMs, 30_000, 1);
   const sinkTimeoutMs = integerOption('sinkTimeoutMs', config.sinkTimeoutMs, 2000, 1);
@@ -761,7 +770,7 @@ export function createAnalytics(config: AnalyticsConfig = {}): Analytics {
       const exhausted = entries.filter((entry) => entry.attempts > maxRetries || time - entry.queuedAt >= maxRetryAgeMs);
       diagnose('delivery_failed', remove(exhausted, 'dropped'));
       for (const entry of entries) {
-        const backoff = retryDelayMs * 2 ** Math.min(entry.attempts - 1, 20);
+        const backoff = Math.min(retryDelayMs * 2 ** Math.min(entry.attempts - 1, 20), Math.max(retryDelayMs, MAX_RETRY_DELAY_MS));
         const remaining = Math.max(0, maxRetryAgeMs - (time - entry.queuedAt));
         entry.nextAttemptAt = time + Math.min(Math.max(backoff, failure?.retryAfterMs ?? 0), remaining);
       }

@@ -57,7 +57,7 @@ configuration-class codes, emitted once per instance as a process warning
 | `authentication_failed` | HTTP 401; the batch was discarded. | As `write_key_rejected` above. |
 | `project_rejected` | HTTP 403; the batch was discarded. | As `project_rejected` above. |
 | `delivery_rejected` | Another permanent rejection (other 4xx, redirect, invalid or partial acknowledgment). | Check the URL with `doctor`, then the receiver logs. |
-| `delivery_failed` | Retries or the 30-second queue lifetime ran out (network errors, 429, 502-504). | The receiver was unreachable or overloaded for a while; check its health. |
+| `delivery_failed` | The 30-second queue lifetime ran out while retrying (network errors, 429, 502-504). | The receiver was unreachable or overloaded for a while; check its health. |
 | `queue_full` | The bounded queue (1,000 events or 1 MiB) had no room. | Delivery is falling behind; check the receiver, or raise `maxQueueEvents`. |
 | `unknown_tool` | A tool outside the allowlist was recorded as `__unknown_tool__`. | With `observe()` this only happens for invalid names or tools registered before `observe()`. With `observeTool`, add the name to `tools` or call `allowTools`. |
 | `unknown_client` | A client name outside the allowlist was recorded as `unknown`. | Expected for clients the built-in list does not know. To record one, add it to `clients` (keep the defaults with `[...DEFAULT_CLIENTS, 'my-client']`) or map its name with `clientAliases`. `MCP_ANALYTICS_DEBUG=1` shows each call's label. |

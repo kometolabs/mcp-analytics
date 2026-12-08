@@ -136,7 +136,7 @@ Project, server, environment, key-version, tool, client, and source aliases must
 
 The default queue holds at most 1,000 events or 1 MiB, batching at most 100 records. A one-second unreferenced timer flushes in the background. Tool calls do not wait for sink I/O. Set `flushIntervalMs: 0` for explicit-only delivery. Each flush sends the events queued up to its latest call; events arriving during a write wait for the next flush, so continuous load produces full batches rather than a stream of tiny requests.
 
-Network errors and HTTP 429/502/503/504 are retried with bounded exponential delays, honoring `Retry-After`, up to three retries and a 30-second queue lifetime by default. Retries reuse the same immutable event IDs. Other HTTP errors, redirects, invalid acknowledgments, and partial rejection are permanent delivery failures. A partially accepted batch is never retransmitted; `dropped` counts the entire unconfirmed batch because OTLP does not identify which individual events were rejected. Response bodies and error messages never enter diagnostics. Write keys are never forwarded on redirects. Only one actual sink write may be outstanding, including after a timeout; a hung sink cannot create an unlimited sequence of overlapping requests.
+Network errors and HTTP 429/502/503/504 are retried until the event has been queued for 30 seconds (`maxRetryAgeMs`), so a receiver restart or a short database outage drops nothing that fits in the queue. Delays start at `retryDelayMs`, double up to 5 seconds, and honor `Retry-After`. Set `maxRetries` to also cap the attempts. Retries reuse the same immutable event IDs. Other HTTP errors, redirects, invalid acknowledgments, and partial rejection are permanent delivery failures. A partially accepted batch is never retransmitted; `dropped` counts the entire unconfirmed batch because OTLP does not identify which individual events were rejected. Response bodies and error messages never enter diagnostics. Write keys are never forwarded on redirects. Only one actual sink write may be outstanding, including after a timeout; a hung sink cannot create an unlimited sequence of overlapping requests.
 
 The SDK exports JSON OTLP/HTTP logs and expects a JSON OTLP acknowledgment. The receiver also accepts Protobuf/gzip from an existing Collector. Events are independent of trace sampling. See the shipped [OTLP event profile](OTLP.md) for names, types, limits, and compatibility boundaries. Use HTTPS outside a trusted local deployment.
 
@@ -157,7 +157,7 @@ an overlapping write.
 | `authentication_failed` | HTTP 401: check the write key. |
 | `project_rejected` | HTTP 403: the receiver is configured for another project. |
 | `delivery_rejected` | Another permanent rejection (other HTTP errors, redirects, invalid or partial acknowledgments); the batch was discarded. |
-| `delivery_failed` | Retries or the queue lifetime were exhausted. |
+| `delivery_failed` | The queue lifetime, or `maxRetries` when set, ran out while retrying. |
 | `queue_full` | The bounded queue had no room. |
 | `unknown_tool` | A tool name outside the allowlist was recorded as `__unknown_tool__`. |
 | `unknown_client` | A client label outside `clients` was recorded as `unknown`. |
@@ -177,7 +177,7 @@ Defaults and tunable options:
 | `maxQueueBytes` | 1,048,576 |
 | `batchSize` | 100 |
 | `flushIntervalMs` | 1,000 |
-| `maxRetries` | 3 |
+| `maxRetries` | none (`maxRetryAgeMs` ends retries) |
 | `retryDelayMs` | 100 |
 | `maxRetryAgeMs` | 30,000 |
 | `sinkTimeoutMs` | 2,000 |

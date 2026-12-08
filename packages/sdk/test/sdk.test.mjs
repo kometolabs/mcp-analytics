@@ -198,6 +198,35 @@ test('exhausted delivery drops events within a finite retry budget', async () =>
   await analytics.close();
 });
 
+test('retries continue through the queue lifetime with delays capped at five seconds', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  let calls = 0;
+  const { analytics } = setup({ retryDelayMs: 1000, sink: async () => { calls += 1; throw new Error(canary); } });
+  const callsAt = async (time) => {
+    clock = time;
+    await delay(10); // Let the previous bounded pump see its deadline pass.
+    await analytics.flush({ timeoutMs: 5 });
+    await delay(1);
+    return calls;
+  };
+  try {
+    await analytics.observeTool('search', () => true);
+    // Attempts at 0, 1, 3, and 7 seconds; the next delay is 5 seconds, not 8,
+    // and a fifth attempt happens without a maxRetries default ending it.
+    const observed = [];
+    for (const time of [0, 999, 1000, 3000, 7000, 11_999, 12_000]) observed.push(await callsAt(time));
+    assert.deepEqual(observed, [1, 1, 2, 3, 4, 4, 5]);
+    assert.equal(analytics.getStats().dropped, 0);
+    // The queue lifetime still ends delivery.
+    assert.equal(await callsAt(30_000), 5);
+    assert.equal(analytics.getStats().dropped, 1);
+  } finally {
+    await analytics.close({ timeoutMs: 5 });
+    t.mock.restoreAll();
+  }
+});
+
 test('bounds event count and bytes without blocking tools', async () => {
   const limited = setup({ maxQueueEvents: 2 });
   await limited.analytics.observeTool('search', () => true);

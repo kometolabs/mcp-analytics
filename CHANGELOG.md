@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**`@kometolabs/mcp-analytics`**
+
+- Events are no longer lost when the receiver restarts or PostgreSQL is
+  briefly down. Delivery used to stop after three fast retries, about 2
+  seconds for an unreachable receiver and 4 for a database outage, well short
+  of the documented 30-second queue lifetime. Retries now continue until that
+  lifetime (`maxRetryAgeMs`) ends, with delays that double up to 5 seconds.
+  `maxRetries` no longer has a default; set it to cap the attempts as before.
+
 ## 0.1.5
 
 **`@kometolabs/mcp-analytics-receiver`**

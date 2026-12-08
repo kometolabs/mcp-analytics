@@ -68,7 +68,8 @@ of the first two:
 3. Run `docker compose pull && docker compose up -d`. Compose recreates the
    services whose configuration changed and reruns `migrate`, which upgrades
    the schema. Data stays in the volumes. A restarted receiver is unavailable
-   for a few seconds, and the SDK retries the batches it queued meanwhile.
+   for a few seconds; the SDK keeps retrying queued events for up to 30
+   seconds.
 
 ### Resources
 
